@@ -7,6 +7,7 @@ from pathlib import Path
 from time import perf_counter
 
 import llm
+from preprocessing import context_optimizer as optimizer
 from agents.style.agent import system_prompt
 from chain import stages
 from review import ROOT, discover, review
@@ -25,7 +26,7 @@ def load():
     def rank(n):
         return (not agents[n]["blocking"], order.index(n) if n in order else len(order),
                 agents[n]["loading_order"], n)
-    return dict(defaults=dict(provider=os.getenv("LLM_PROVIDER"), model=os.getenv("LLM_MODEL",""),
+    return dict(optimizer=optimizer.settings(settings.get("optimizer")), defaults=dict(provider=os.getenv("LLM_PROVIDER"), model=os.getenv("LLM_MODEL",""),
                               api=llm.API_BASE, local=llm.LOCAL_BASE, has_key=bool(os.getenv("API_KEY"))),
                 windows=llm.WIN_CURL.exists(), links=settings.get("links"), positions=settings.get("positions", {}),
                 mode=settings.get("mode", "sequential"), order=sorted(agents, key=rank),
@@ -96,6 +97,7 @@ def process(data, save):
                         links=data.get("links"), mode=data["mode"], overrides=data["configs"])
         return dict(report=result, ms=round(1000*(perf_counter()-start), 3))
     files = {BASE/"settings.json": {**read(BASE/"settings.json"), "mode":data["mode"], "order":data["order"],
+                                      "optimizer":optimizer.settings(data.get("optimizer")),
                                       "positions":data.get("positions", {}), "links":data.get("links")}}
     for n, meta in discover().items():
         files[ROOT/n/"manifest.json"] = dict(meta, enabled=n in enabled)
@@ -108,15 +110,27 @@ def process(data, save):
     return {"saved": True}
 
 
-def generate_post(data):
-    options = data["llm"]
+def prepare(data):
     chain = data["chain"]
     enabled = validate(chain) if data["review"] else []
-    prompt = system_prompt(chain["configs"]["style"]) if "style" in enabled else ""
+    system = system_prompt(chain["configs"]["style"]) if "style" in enabled else ""
+    config = optimizer.settings(chain.get("optimizer"))
+    if config.pop("enabled"):
+        preview = optimizer.optimize(data["prompt"], data.get("context", ""), system=system, **config)
+    else:
+        preview = {"prompt": data["prompt"]}
+    return preview, system, enabled
+
+
+def generate_post(data):
+    preview, system, enabled = prepare(data)
+    chain = data["chain"]
     start = perf_counter()
-    draft = llm.complete(options, data["prompt"], prompt)
+    draft = llm.complete(data["llm"], preview["prompt"], system)
     elapsed = round(1000*(perf_counter()-start), 3)
     result = dict(draft=draft, generation_ms=elapsed)
+    if "after" in preview:
+        result["optimization"] = preview
     if enabled:
         result.update(process(dict(chain, draft=draft), False))
     return result
@@ -146,13 +160,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond(Path(__file__).with_name("dashboard.html").read_bytes())
                 if self.path == "/state":
                     return self.respond(load())
-            elif self.path in ("/save","/run","/models","/generate") and self.headers.get("X-Editor") == "1":
+            elif self.path in ("/save","/run","/models","/generate","/preview") and self.headers.get("X-Editor") == "1":
                 size = int(self.headers["Content-Length"])
                 if not 0 < size <= 1000000:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
                 if self.path == "/models":
                     return self.respond({"models": llm.models(data)})
+                if self.path == "/preview":
+                    return self.respond(prepare(data)[0])
                 if self.path == "/generate":
                     return self.respond(generate_post(data))
                 return self.respond(process(data, self.path == "/save"))

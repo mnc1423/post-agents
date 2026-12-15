@@ -63,6 +63,17 @@ dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}
 <div class="row"><button id="listModels">Load models</button><small id="modelNote"></small></div>
 </div>
 <div><label for="prompt">Prompt</label><textarea id="prompt" rows="4" placeholder="Write a short invitation to our neighborhood picnic…"></textarea>
+<label class="row">Optimize context before generation<input id="optimize" type="checkbox"></label>
+<div id="contextPanel" hidden>
+<label>Reference notes<textarea id="context" rows="5" placeholder="Separate notes with a blank line. Start a note with ! followed by a space to pin it."></textarea></label>
+<small>Selected notes go to the model. Pin essential notes with a leading ! and a space.</small>
+<label class="row">Estimated input token budget<input id="budget" type="number" min="1" style="width:105px"></label>
+<label class="row">Remove duplicate notes<input id="deduplicate" type="checkbox"></label>
+<label class="row">Use sentence excerpts for long notes<input id="summarize" type="checkbox"></label>
+<button id="preview">Preview model input</button>
+<p id="stats" aria-live="polite"></p>
+<details id="details" hidden><summary>Selected notes and prompt</summary><textarea id="prepared" readonly rows="6" aria-label="Optimized user message"></textarea></details>
+</div>
 <label class="row">Apply agent chain after generation<input id="postprocess" type="checkbox"></label>
 <small id="privacy"></small>
 <div class="row"><button id="generate" class="primary" disabled>Generate</button><small id="timing" role="status"></small></div></div>
@@ -202,6 +213,7 @@ $('auto').onclick=()=>{state.links=null;state.positions={};draw()}
 $('clear').onclick=()=>{state.positions=structuredClone(points);state.links=[];draw()}
 
 function draw(){
+ syncOptimizer()
  version++
  $('result').textContent='Run the current loadout to see findings and elapsed time.'
  const {agents:a,order,mode}=state
@@ -272,6 +284,48 @@ function showReport({report,ms}){
  }
  $('result').textContent=lines.join('\n')
 }
+let previewId=0
+function invalidatePreview(){
+ previewId++
+ $('details').hidden=true
+ $('stats').textContent=''
+ $('prepared').value=''
+}
+function syncOptimizer(){
+ invalidatePreview()
+ const cfg=state.optimizer
+ $('optimize').checked=cfg.enabled
+ $('contextPanel').hidden=!cfg.enabled
+ $('budget').value=cfg.budget
+ $('deduplicate').checked=cfg.deduplicate
+ $('summarize').checked=cfg.summarize
+}
+function inputs(){
+ return {prompt:$('prompt').value,review:$('postprocess').checked,chain:state,
+         context:state.optimizer.enabled?$('context').value:''}
+}
+function showContext(p){
+ $('stats').textContent='Estimated tokens '+p.before+' → '+p.after+' · '+p.ms+' ms'+
+  p.changes.map(c=>' · Note '+c.paragraph+' '+c.reason).join('')
+ $('prepared').value=p.prompt
+ $('details').hidden=false
+}
+for(const field of ['optimize','deduplicate','summarize','budget']){
+ $(field).onchange=()=>{
+  state.optimizer[field==='optimize'?'enabled':field]=field==='budget'?Number($('budget').value):$(field).checked
+  draw()
+ }
+}
+for(const field of ['prompt','context','postprocess','budget'])$(field).oninput=invalidatePreview
+$('preview').onclick=async()=>{
+ const id=++previewId
+ try{
+  const p=await api('preview',inputs())
+  if(id!==previewId)return
+  showContext(p)
+  $('details').open=true
+ }catch(e){$('stats').textContent=e.message}
+}
 function options(){
  const provider=$('provider').value
  return {provider,model:$('model').value,base:$('base').value,key:provider==='api'?$('key').value:''}
@@ -318,7 +372,8 @@ $('generate').onclick=async()=>{
  document.querySelectorAll('main>*:not(#generator)').forEach(el=>el.inert=true)
  $('generator').inert=true
  try{
-  const data=await api('generate',{llm:options(),prompt:$('prompt').value,review:$('postprocess').checked,chain:state})
+  const data=await api('generate',{llm:options(),...inputs()})
+  if(data.optimization)showContext(data.optimization)
   $('draft').value=data.draft
   $('timing').textContent='Generation '+data.generation_ms+' ms'+(data.report?' · Review +'+data.ms+' ms':'')
   if(data.report)showReport(data)
@@ -332,7 +387,7 @@ $('generate').onclick=async()=>{
   $('run').disabled=!state.order.some(n=>state.agents[n].enabled)
  }
 }
-api('state').then(data=>{data.defaults??={api:'https://api.openai.com/v1',local:'http://127.0.0.1:1234/v1'};original=data;state=structuredClone(data);$('draft').value='';$('win').hidden=!data.windows
+api('state').then(data=>{data.defaults??={api:'https://api.openai.com/v1',local:'http://127.0.0.1:1234/v1'};if(!data.optimizer){$('optimize').disabled=true;data.optimizer={enabled:false}}original=data;state=structuredClone(data);$('draft').value='';$('win').hidden=!data.windows
  $('provider').value=data.defaults.provider||(data.windows?'windows':'ollama')
  $('generate').disabled=false
  draw();sourceChanged()}).catch(e=>$('notice').textContent=e.message)

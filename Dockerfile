@@ -5,6 +5,7 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     OLLAMA_URL=http://host.docker.internal:11434
 COPY *.py dashboard.html ./
 COPY agents/ ./agents/
+COPY preprocessing/ ./preprocessing/
 COPY --chown=10001:10001 settings.json draft.txt evidence.json /data/
 RUN mkdir /data/agents && cp -r agents/* /data/agents/ && \
     find /data/agents -type f ! -name '*.json' -delete && chown -R 10001:10001 /data

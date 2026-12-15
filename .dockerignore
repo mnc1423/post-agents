@@ -2,6 +2,8 @@
 !*.py
 !agents/
 !agents/**
+!preprocessing/
+!preprocessing/**
 !dashboard.html
 !settings.json
 !draft.txt

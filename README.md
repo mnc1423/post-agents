@@ -79,6 +79,12 @@ Generation alone is the default. Turn on **Apply agent chain after generation** 
 
 A local Windows Ollama test with qwen3.5:latest generated a short picnic invitation in 21.78 seconds on the first call and 705 ms on a subsequent similar prompt. Review added 2.71 ms and 2.51 ms respectively. These individual examples include model request time and are separate from the replay benchmark.
 
+### Optimize context before generation
+
+Turn on **Optimize context before generation** independently of review. Paste blank-line-separated notes and pin important paragraphs with a leading `! `. Choose an estimated input budget and click **Preview model input** to inspect the user message before generation. The dashboard shows estimated tokens before and after, changed paragraph numbers and preprocessing time. Save loadout stores preferences without saving note text.
+
+The [context optimizer](preprocessing/context_optimizer/README.md) uses keyword overlap, duplicate removal and optional sentence extraction. It keeps the request and pinned notes intact. If those or the system instructions exceed the estimated budget, generation stops. With optimization off, reference notes are ignored.
+
 ### Edit the review chain
 
 Drag a box by its dotted handle or focus the handle and press the arrow keys. Positions control appearance. Links control when each agent runs.
@@ -164,9 +170,11 @@ The diagram shows plain generation and the default sequential review path. Each 
 ```mermaid
 flowchart TD
     P[Prompt and selected model] --> Q{Apply agent chain?}
-    Q -->|Off by default| U[Generate unchecked draft]
+    Q -->|Off by default| X[Optional context optimization]
+    X --> U[Generate unchecked draft]
     Q -->|On| V[Validate links and apply enabled Behavior instructions]
-    V --> W[Generate draft]
+    V --> Y[Optional context optimization]
+    Y --> W[Generate draft]
     W --> B[Select agents and schedule stages]
     A[Existing draft for review] --> B
     S[Settings and custom links] --> B

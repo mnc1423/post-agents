@@ -1,0 +1,6 @@
+{
+  "enabled": false,
+  "budget": 2048,
+  "deduplicate": true,
+  "summarize": true
+}

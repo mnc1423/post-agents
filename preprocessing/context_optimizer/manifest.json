@@ -1,0 +1,5 @@
+{
+  "display_name": "Context optimization",
+  "stage": "before_generation",
+  "entrypoint": "preprocessing.context_optimizer.optimize"
+}
