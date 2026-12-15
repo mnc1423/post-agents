@@ -99,6 +99,21 @@ Turn on **Optimize context before generation** independently of review. Paste bl
 
 The [context optimizer](preprocessing/context_optimizer/README.md) uses keyword overlap, duplicate removal and optional sentence extraction. It keeps the request and pinned notes intact. If those or the system instructions exceed the estimated budget, generation stops. With optimization off, reference notes are ignored.
 
+### Conversation memory
+
+Enable **Optimize context before generation**, then open **Conversation memory**. Both strategies start off. Enable either one or both for hybrid memory. Save loadout persists the switches and limits. Memory works independently of the post-generation checks.
+
+| Strategy | Default cap | Selection |
+|---|---|---|
+| [Sliding window](preprocessing/sliding_window/README.md) | 20 messages and 4,096 estimated tokens | Latest complete user and assistant pairs |
+| [Dictionary summary](preprocessing/dictionary_summary/README.md) | 1,024 estimated tokens | Latest explicit user facts such as `Project: Atlas` from outside the window |
+
+The shared 2,048-token input budget takes priority. The optimizer protects the current request, system instructions and pinned notes, then allocates space to recent pairs, older facts and optional reference notes in that order. Raise the overall budget if your model allows more. The preview shows estimated tokens, retained pairs, dictionary entries and the assembled user message.
+
+Try generating with `Project: Atlas` on its own line in the first prompt. Enter a follow-up question and preview the input. History begins when memory is enabled. The dashboard records original prompts and generated replies, excluding held turns, manual edits and separate reference notes. Switching off memory pauses collection and use. Clear history removes the current model’s turns.
+
+By default history lives in the tab until reload. The optional browser persistence checkbox saves raw turns unencrypted in local storage. The dashboard keeps up to 500 turns and about 600 KB per provider, endpoint and model. The browser sends retained history to the dashboard for selection. The chosen model receives the selected context. Clear history before sharing a device or changing accounts at the same endpoint.
+
 ### Edit the review chain
 
 Drag a box by its dotted handle or focus the handle and press the arrow keys. Positions control appearance. Links control when each agent runs.

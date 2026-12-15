@@ -70,6 +70,18 @@ dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}
 <label class="row">Estimated input token budget<input id="budget" type="number" min="1" style="width:105px"></label>
 <label class="row">Remove duplicate notes<input id="deduplicate" type="checkbox"></label>
 <label class="row">Use sentence excerpts for long notes<input id="summarize" type="checkbox"></label>
+<details><summary>Conversation memory</summary>
+<label class="row">Dictionary summary<input data-memory="dictionary_summary" data-field="enabled" type="checkbox"></label>
+<small>Write facts on separate lines, such as “Project: Atlas”. Only user facts outside the recent window are summarized.</small>
+<label class="row">Dictionary token limit<input type="number" min="1" data-memory="dictionary_summary" data-field="max_tokens" style="width:105px"></label>
+<label class="row">Sliding window<input data-memory="sliding_window" data-field="enabled" type="checkbox"></label>
+<label class="row">Recent token limit<input type="number" min="1" data-memory="sliding_window" data-field="max_tokens" style="width:105px"></label>
+<label class="row">Recent messages (paired)<input type="number" min="2" step="2" data-memory="sliding_window" data-field="max_messages" style="width:105px"></label>
+<small>When active, selected history goes to the model. Keep up to 500 turns per endpoint and model. Held drafts are excluded.</small>
+<label class="row">Keep history in this browser after reload<input id="persist" type="checkbox"></label>
+<small>Stores raw prompts and replies unencrypted on this device.</small>
+<div class="row"><small id="memoryCount"></small><button id="forget">Clear history</button></div>
+</details>
 <button id="preview">Preview model input</button>
 <p id="stats" aria-live="polite"></p>
 <details id="details" hidden><summary>Selected notes and prompt</summary><textarea id="prepared" readonly rows="6" aria-label="Optimized user message"></textarea></details>
@@ -291,22 +303,69 @@ function invalidatePreview(){
  $('stats').textContent=''
  $('prepared').value=''
 }
+const histories=new Map()
+function conversationKey(){
+ const {provider,base,model}=options()
+ return 'post-agents:memory:'+JSON.stringify([provider,base,model.trim()])
+}
+function memoryActive(){
+ const cfg=state.optimizer
+ return cfg.enabled&&(cfg.sliding_window.enabled||cfg.dictionary_summary.enabled)
+}
+function historyFor(key){
+ if(!histories.has(key)){
+  let turns=[]
+  try{turns=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
+  histories.set(key,Array.isArray(turns)?turns:[])
+ }
+ return histories.get(key)
+}
+function refreshMemory(){
+ invalidatePreview()
+ const key=conversationKey()
+ $('memoryCount').textContent=historyFor(key).length+' prior turns for this model'
+ try{$('persist').checked=localStorage.getItem(key)!==null}catch{$('persist').disabled=true}
+}
+function storeHistory(key,turns,persist){
+ histories.set(key,turns)
+ try{
+  if(persist)localStorage.setItem(key,JSON.stringify(turns))
+  else localStorage.removeItem(key)
+ }catch{$('notice').textContent='Browser storage unavailable. Check site data to manage saved history.'}
+}
+$('persist').onchange=()=>storeHistory(conversationKey(),historyFor(conversationKey()),$('persist').checked)
+$('forget').onclick=()=>{
+ const key=conversationKey()
+ storeHistory(key,[],false)
+ refreshMemory()
+}
+$('model').oninput=refreshMemory
+for(const el of document.querySelectorAll('[data-memory]')){
+ el.onchange=()=>{
+  state.optimizer[el.dataset.memory][el.dataset.field]=el.type==='checkbox'?el.checked:Number(el.value)
+  draw()
+ }
+}
 function syncOptimizer(){
  invalidatePreview()
  const cfg=state.optimizer
  $('optimize').checked=cfg.enabled
  $('contextPanel').hidden=!cfg.enabled
+ for(const el of document.querySelectorAll('[data-memory]')){
+  el[el.type==='checkbox'?'checked':'value']=cfg[el.dataset.memory][el.dataset.field]
+ }
+ refreshMemory()
  $('budget').value=cfg.budget
  $('deduplicate').checked=cfg.deduplicate
  $('summarize').checked=cfg.summarize
 }
 function inputs(){
- return {prompt:$('prompt').value,review:$('postprocess').checked,chain:state,
+ return {history:memoryActive()?historyFor(conversationKey()):[],prompt:$('prompt').value,review:$('postprocess').checked,chain:state,
          context:state.optimizer.enabled?$('context').value:''}
 }
 function showContext(p){
  $('stats').textContent='Estimated tokens '+p.before+' → '+p.after+' · '+p.ms+' ms'+
-  p.changes.map(c=>' · Note '+c.paragraph+' '+c.reason).join('')
+  (memoryActive()?' · '+p.retained_turns+' recent turns · '+p.dictionary_entries+' facts':'')+p.changes.map(c=>' · Note '+c.paragraph+' '+c.reason).join('')
  $('prepared').value=p.prompt
  $('details').hidden=false
 }
@@ -344,6 +403,7 @@ async function listModels(){
   if(opts.provider!==$('provider').value||opts.base!==$('base').value)return
   $('models').replaceChildren(...models.map(m=>new Option(m,m)))
   if(!$('model').value)$('model').value=models[0]||''
+  refreshMemory()
   $('modelNote').textContent=models.length+' available'
  }catch(e){$('modelNote').textContent=e.message}
 }
@@ -357,12 +417,13 @@ function sourceChanged(){
  if(p===state.defaults.provider)$('model').value=state.defaults.model
  $('models').replaceChildren()
  privacy()
+ refreshMemory()
  if(p==='windows'||p==='ollama')listModels()
 }
 $('provider').onchange=sourceChanged
 $('base').oninput=()=>{$('key').value='';$('modelNote').textContent=''
  $('key').placeholder=state.defaults.keys[$('provider').value]&&$('base').value===state.defaults.bases[$('provider').value]?'Server key available for configured URL':'Enter the provider API key'
- $('models').replaceChildren();$('model').value=''}
+ $('models').replaceChildren();$('model').value='';refreshMemory()}
 $('listModels').onclick=listModels
 $('postprocess').onchange=privacy
 $('generate').onclick=async()=>{
@@ -375,7 +436,14 @@ $('generate').onclick=async()=>{
  document.querySelectorAll('main>*:not(#generator)').forEach(el=>el.inert=true)
  $('generator').inert=true
  try{
-  const data=await api('generate',{llm:options(),...inputs()})
+  const key=conversationKey(),request=inputs()
+  const data=await api('generate',{llm:options(),...request})
+  if(memoryActive()&&data.report?.decision!=='hold'){
+   const turns=[...request.history,{user:request.prompt,assistant:data.draft}].slice(-500)
+   while(turns.length&&new Blob([JSON.stringify(turns)]).size>600000)turns.shift()
+   storeHistory(key,turns,$('persist').checked)
+   refreshMemory()
+  }
   if(data.optimization)showContext(data.optimization)
   $('draft').value=data.draft
   $('timing').textContent='Generation '+data.generation_ms+' ms'+(data.report?' · Review +'+data.ms+' ms':'')
@@ -390,7 +458,7 @@ $('generate').onclick=async()=>{
   $('run').disabled=!state.order.some(n=>state.agents[n].enabled)
  }
 }
-api('state').then(data=>{if(!data.defaults?.bases)throw Error('Restart the dashboard server to load provider settings.');if(!data.optimizer){$('optimize').disabled=true;data.optimizer={enabled:false}}original=data;state=structuredClone(data);$('draft').value='';$('win').hidden=!data.windows
+api('state').then(data=>{if(!data.defaults?.bases)throw Error('Restart the dashboard server to load provider settings.');if(!data.optimizer?.sliding_window)throw Error('Restart the dashboard server to load memory settings.');original=data;state=structuredClone(data);$('draft').value='';$('win').hidden=!data.windows
  $('provider').value=data.defaults.provider||(data.windows?'windows':'ollama')
  $('generate').disabled=false
  draw();sourceChanged()}).catch(e=>$('notice').textContent=e.message)

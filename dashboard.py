@@ -116,7 +116,7 @@ def prepare(data):
     system = system_prompt(chain["configs"]["style"]) if "style" in enabled else ""
     config = optimizer.settings(chain.get("optimizer"))
     if config.pop("enabled"):
-        preview = optimizer.optimize(data["prompt"], data.get("context", ""), system=system, **config)
+        preview = optimizer.optimize(data["prompt"], data.get("context", ""), system=system, history=data.get("history"), **config)
     else:
         preview = {"prompt": data["prompt"]}
     return preview, system, enabled
