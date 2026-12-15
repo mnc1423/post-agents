@@ -1,0 +1,4 @@
+{
+  "mode": "sequential",
+  "order": ["security", "style", "facts"]
+}

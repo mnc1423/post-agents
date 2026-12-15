@@ -1,0 +1,7 @@
+{
+  "display_name": "Behavior",
+  "enabled": true,
+  "loading_order": 10,
+  "blocking": false,
+  "run_on_hold": true
+}

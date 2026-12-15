@@ -1,0 +1,19 @@
+services:
+  dashboard:
+    build: .
+    image: post-agents:local
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8766}:${DASHBOARD_PORT:-8766}"
+    environment:
+      DASHBOARD_PORT: ${DASHBOARD_PORT:-8766}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      LOCAL_BASE_URL: ${LOCAL_BASE_URL:-http://host.docker.internal:1234/v1}
+      API_BASE_URL: ${API_BASE_URL:-https://api.openai.com/v1}
+      API_KEY: ${API_KEY:-}
+    volumes:
+      - loadout:/data
+    restart: unless-stopped
+volumes:
+  loadout:

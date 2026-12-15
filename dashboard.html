@@ -1,0 +1,339 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Post agents · Loadout</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px system-ui;color:#172d32;background:#f5f7f6}
+header,.row,nav,.flow,.node,.icon{display:flex;align-items:center;gap:12px}
+header{padding:16px max(5%,calc(50% - 550px));background:#142f33;color:white;font-size:18px}
+main{width:min(1100px,92%);margin:36px auto}.row{justify-content:space-between;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}h1{letter-spacing:-1.3px;font-size:34px}h2{font-size:19px;margin:26px 0 14px}
+p,small{color:#586b71;line-height:1.6}small{font-size:13px}header small{margin-left:auto;color:#acf0da}
+button,textarea,input{font:inherit;color:inherit}button{cursor:pointer;border:1px solid #d4dedb;background:white;border-radius:9px;padding:10px 15px;font-size:14px;font-weight:600}
+button:hover{border-color:#137d69;background:#eaf9f2;color:#125447}button:disabled{opacity:.4;cursor:default}
+.primary,nav .on{background:#106f5e;color:white;border-color:transparent}
+nav{background:#e6ebe9;border-radius:10px;padding:3px;gap:0}nav button{background:none;border:none;padding:8px 13px}
+.flow{background:radial-gradient(#cbdad7 1px,transparent 1px) 0 0/16px 16px,#edf3f1;border:1px solid #d0ded9;border-radius:16px;min-height:190px;padding:24px;overflow:auto;justify-content:safe center;gap:0}
+.node{background:white;border:1px solid #cbdad7;box-shadow:0 3px 6px #1539320a;border-radius:12px;padding:12px;white-space:nowrap;font-weight:600}
+.node small{display:block;font-weight:400;text-align:left}.arrow{color:#72928a;text-align:center;min-width:30px;font-size:22px;flex:1;max-width:75px}
+.group{display:grid;gap:9px;border:1px dashed #7ca69b;padding:10px;border-radius:14px;background:#ffffff77}
+.icon{width:38px;height:38px;border-radius:10px;justify-content:center;background:#def2ea;color:#09715c}
+.style{background:#ede7ff;color:#704bc2}.facts{background:#ffeed5;color:#a05c12}
+.cards,.test{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px}
+article,.test,dialog{background:white;border:1px solid #dce4e1;border-radius:15px;padding:20px}
+article p{margin:16px 0;font-size:14px}article .row{gap:6px}article button{padding:7px 11px}
+input{appearance:none;width:40px;border-radius:20px;background:#bbc8c6;padding:3px;cursor:pointer}input:before{display:block;content:'';width:16px;height:16px;border-radius:50%;background:white}input:checked{background:#138470}input:checked:before{margin-left:18px}
+textarea{display:block;width:100%;border:1px solid #ccd9d6;border-radius:10px;resize:vertical;padding:12px;line-height:1.55;margin:10px 0}
+dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}#json{font:14px/1.55 monospace}
+#result{overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.65}#notice{color:#a24a14;margin:8px 0}#issues{color:#ae3a28}
+@media(max-width:800px){.flow{flex-direction:column}.arrow{transform:rotate(90deg)}.node{min-width:190px}main{margin:18px auto}}
+
+.flow{display:block;padding:0;height:380px;overflow:auto}
+#board{position:relative}
+#wires{position:absolute;width:100%;height:100%;inset:0}
+#wires path{fill:none;stroke:#147664;stroke-width:2.5}
+#wires .hit{stroke:transparent;stroke-width:17;cursor:pointer}
+#wires .hit:hover{stroke:#dc493555}
+.box{position:absolute;display:flex;align-items:center;width:170px;height:72px;background:white;border:1px solid #acc6c1;border-radius:13px;box-shadow:0 4px 10px #24393410;touch-action:none;user-select:none;cursor:grab}
+.handle{color:#78908d;padding:6px 4px 6px 11px;font-size:20px}
+.box b{margin:auto;padding-right:22px}
+.box.moving{z-index:3;cursor:grabbing;border-color:#106f5e}
+.inside{padding:4px;display:flex;align-items:center;text-align:left;border:0;gap:7px}
+.inside small{display:block;font-weight:400;font-size:11px}
+.inside .icon{width:30px;height:32px}
+.port{position:absolute;top:26px;border:3px solid #117764;background:white;width:18px;height:18px;border-radius:50%;padding:0;cursor:crosshair}
+.out{right:-10px;background:#117764}.in{left:-10px}
+.port:hover,.port.selected{box-shadow:0 0 0 6px #29aa8860;background:#ffc863}
+.tools{margin:10px 0}.tools button{padding:6px 10px}
+#generator select,#generator input:not([type=checkbox]){appearance:auto;width:100%;font:inherit;display:block;background:white;border:1px solid #ccd9d6;border-radius:9px;padding:9px;margin:6px 0 14px}
+#privacy{display:block;margin:6px 0}
+#modelNote,#timing{overflow-wrap:anywhere;flex:1}
+</style>
+<header><span class="icon">⌘</span><b>Post Agents</b><small>● Local workspace</small></header>
+<main>
+<div class="row"><div><h1>Agent loadout</h1><p>Choose which checks run after generation.</p></div>
+<div class="row"><button id="reset">Reset changes</button><button id="save" class="primary">Save loadout</button></div></div>
+<div id="notice" role="status"></div>
+<h2>Generate a post</h2>
+<section class="test" id="generator">
+<div>
+<label>Model source<select id="provider"><option value="ollama">Local · Ollama</option><option id="win" value="windows">Local · Windows Ollama (WSL)</option><option value="local">Local · OpenAI compatible</option><option value="api">API · OpenAI compatible</option></select></label>
+<label id="baseRow" hidden>Base URL<input id="base" type="text"></label>
+<label id="keyRow" hidden>API key<input type="password" autocomplete="off" id="key" placeholder="Used for this session only"></label>
+<label>Model ID<input id="model" type="text" list="models" placeholder="Enter a model or load the list"></label>
+<datalist id="models"></datalist>
+<div class="row"><button id="listModels">Load models</button><small id="modelNote"></small></div>
+</div>
+<div><label for="prompt">Prompt</label><textarea id="prompt" rows="4" placeholder="Write a short invitation to our neighborhood picnic…"></textarea>
+<label class="row">Apply agent chain after generation<input id="postprocess" type="checkbox"></label>
+<small id="privacy"></small>
+<div class="row"><button id="generate" class="primary" disabled>Generate</button><small id="timing" role="status"></small></div></div>
+</section>
+<h2 id="output">Generated draft</h2>
+<div class="test"><div><label for="draft"><b>Post text</b></label><textarea id="draft" rows="7"></textarea>
+<button class="primary" id="run">▷ Run review</button></div><div><b>Review results</b><p id="result" aria-live="polite">Run the current loadout to see findings and elapsed time.</p></div></div>
+<div class="row" style="margin:22px 0 12px"><b>Review flow</b><nav><button id="sequential">Sequential</button><button id="parallel">Parallel</button></nav></div>
+<div class="row tools"><small>Drag ⠿ to move. Click a right dot, then a left dot to link. Click a line to remove it.</small>
+<div class="row"><small id="chainType"></small><button id="clear">Clear links</button><button id="auto">Auto layout</button></div></div>
+<div id="flow" class="flow"><div id="board"></div></div>
+<p id="hint" style="margin-top:8px"></p>
+<h2>Agents <small id="count"></small></h2><div class="cards" id="cards"></div>
+</main>
+<dialog id="editor"><h3 id="title"></h3><p id="help"></p><div id="profile" hidden><label>Assistant persona<textarea id="persona" rows="3"></textarea></label>
+<label>Max questions per reply <input type="number" min="0" step="1" id="questions" style="appearance:auto;width:74px;background:white;border-radius:6px"></label>
+<label class="row">Also check wording and punctuation<input type="checkbox" id="writing"></label>
+<small>Persona guides a connected model. Local review matches the phrases below.</small></div>
+<textarea aria-label="Agent JSON settings" rows="14" id="json"></textarea><p id="issues"></p><div class="row"><button id="cancel">Cancel</button><button class="primary" id="apply">Apply changes</button></div></dialog>
+<script>
+const $=id=>document.getElementById(id)
+let state,original,editing,version=0
+const help={security:'Scan for credentials, private keys and email addresses.',style:'Set the assistant persona, tone and follow-up limits.',facts:'Compare claims with evidence and flag missing sources.'}
+const icon=n=>'<span class="icon '+n+'">'+({security:'♢',style:'◎',facts:'✓'}[n]||'◇')+'</span>'
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const label=n=>esc(state.agents[n].display_name||n)
+async function api(path,data){
+ const r=await fetch('/'+path,data?{method:'POST',headers:{'X-Editor':'1','Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||r.statusText)
+ return r.json()
+}
+let edges,points,source=null,drag=null
+const start='$draft',end='$report'
+const nodeName=n=>n===start?'LLM draft':n===end?'Report':label(n)
+function paint(active){
+ source=null
+ const blocks=active.filter(n=>state.agents[n].blocking)
+ const others=active.filter(n=>!state.agents[n].blocking)
+ const groups=[[start],...blocks.map(n=>[n]),...(state.mode==='parallel'&&others.length?[others]:others.map(n=>[n])),[end]]
+ const automatic=[]
+ points={}
+ groups.forEach((group,i)=>group.forEach((n,j)=>{
+  points[n]=state.positions[n]||[26+212*i,Math.round(152+108*(j-(group.length-1)/2)+54*Math.max(0,group.length-3))]
+  if(i)for(const a of groups[i-1])automatic.push([a,n])
+ }))
+ edges=state.links??automatic
+ const board=$('board')
+ board.style.width=Math.max(1060,...Object.values(points).map(p=>p[0]+210))+'px'
+ board.style.height=Math.max(376,...Object.values(points).map(p=>p[1]+110))+'px'
+ const port=(n,out)=>'<button class="port '+(out?'out':'in')+'" data-'+(out?'out':'in')+'="'+n+'" aria-label="'+(out?'Link from ':'Link to ')+nodeName(n)+'"></button>'
+ board.innerHTML='<svg id="wires"></svg>'+Object.entries(points).map(([n,[x,y]])=>{
+  const a=state.agents[n]
+  return '<div class="box" data-box="'+n+'" style="left:'+x+'px;top:'+y+'px">'+(n!==start?port(n,false):'')+
+   '<div class="handle" title="Drag box" tabindex="0">⠿</div>'+
+   (a?'<button class="inside" data-edit="'+n+'">'+icon(n)+'<span>'+label(n)+'<small>'+(a.blocking?'Blocking':a.run_on_hold?'Runs on hold':'Skips on hold')+'</small></span></button>':'<b>'+nodeName(n)+'</b>')+
+   (n!==end?port(n,true):'')+'</div>'
+ }).join('')
+ wires()
+ $('chainType').textContent=state.links?'Custom links':'Automatic links'
+}
+function wires(cursor){
+ function line(a,b,i){
+  const [sx,sy]=points[a], x=sx+170,y=sy+36
+  const [u,v]=b?[points[b][0],points[b][1]+36]:cursor
+  const d=Math.max(28,(u-x)/2)
+  const mid=Math.abs(v-y)<85?Math.max(v,y)+78:(v+y)/2
+  const path=u>x?'M '+x+' '+y+' C '+(x+d)+' '+y+' '+(u-d)+' '+v+' '+u+' '+v:
+   'M '+x+' '+y+' C '+(x+55)+' '+y+' '+(x+55)+' '+mid+' '+x+' '+mid+' L '+u+' '+mid+' C '+(u-55)+' '+mid+' '+(u-55)+' '+v+' '+u+' '+v
+  return '<path d="'+path+'" marker-end="url(#tip)"/>'+(b?'<path class="hit" data-remove="'+i+'" d="'+path+'"><title>Remove link</title></path>':'')
+ }
+ $('wires').innerHTML='<defs><marker id="tip" markerWidth="6" markerHeight="6" refX="9" refY="3" orient="auto"><polygon fill="#147664" points="0,0 6,3 0,6"/></marker></defs>'+edges.map(([a,b],i)=>line(a,b,i)).join('')+(cursor?line(source,null):'')
+}
+function locate(e){
+ const r=$('board').getBoundingClientRect()
+ return [e.clientX-r.left,e.clientY-r.top]
+}
+function moveBox(n,x,y){
+ const board=$('board'),el=board.querySelector('[data-box="'+n+'"]')
+ x=Math.round(Math.max(14,Math.min(board.offsetWidth-184,x)))
+ y=Math.round(Math.max(8,Math.min(board.offsetHeight-82,y)))
+ el.style.left=x+'px';el.style.top=y+'px'
+ state.positions[n]=points[n]=[x,y]
+ $('notice').textContent='Unsaved changes'
+ wires()
+}
+function cancelLink(){
+ source=null
+ $('board').querySelectorAll('.selected').forEach(p=>p.classList.remove('selected'))
+ wires()
+}
+function connect(to){
+ if(!source)return
+ if(source===to||edges.some(([a,b])=>a===source&&b===to)){
+  $('notice').textContent='Choose a different box or an unused link.'
+  cancelLink();return
+ }
+ state.positions=structuredClone(points)
+ state.links=[...edges,[source,to]]
+ draw()
+}
+const board=$('board')
+board.onpointerdown=e=>{
+ const box=e.target.closest('.box')
+ if(!box||e.target.closest('button'))return
+ cancelLink()
+ const [x,y]=locate(e),n=box.dataset.box
+ drag=[n,x-points[n][0],y-points[n][1]]
+ board.setPointerCapture(e.pointerId)
+ box.classList.add('moving')
+}
+board.onpointermove=e=>{
+ const [x,y]=locate(e)
+ if(drag)moveBox(drag[0],x-drag[1],y-drag[2])
+ else if(source)wires([x,y])
+}
+board.onlostpointercapture=()=>{drag=null;board.querySelector('.moving')?.classList.remove('moving')}
+board.onclick=e=>{
+ const {out,in:to,remove}=e.target.dataset
+ if(out){
+  const previous=source
+  cancelLink()
+  if(previous!==out){source=out;e.target.classList.add('selected')}
+ }else if(to)connect(to)
+ else if(remove!==undefined){state.positions=structuredClone(points);state.links=edges.filter((_,i)=>i!==Number(remove));draw()}
+ else if(source)cancelLink()
+}
+board.onkeydown=e=>{
+ if(e.key==='Escape')cancelLink()
+ const dir={ArrowLeft:[-12,0],ArrowRight:[12,0],ArrowUp:[0,-12],ArrowDown:[0,12]}[e.key]
+ if(dir&&e.target.matches('.handle')){
+  e.preventDefault()
+  const n=e.target.parentNode.dataset.box
+  moveBox(n,points[n][0]+dir[0],points[n][1]+dir[1])
+ }
+}
+$('auto').onclick=()=>{state.links=null;state.positions={};draw()}
+$('clear').onclick=()=>{state.positions=structuredClone(points);state.links=[];draw()}
+
+function draw(){
+ version++
+ $('result').textContent='Run the current loadout to see findings and elapsed time.'
+ const {agents:a,order,mode}=state
+ const active=order.filter(n=>a[n].enabled)
+ paint(active)
+ $('hint').textContent=!active.length?'Enable an agent to run or save.':!a.security?.enabled?'Security is off. Other checks may quote sensitive text.':'Security runs first. A hold skips checks marked “Skips on hold”.'
+ privacy()
+ $('count').textContent=active.length+' of '+order.length+' active'
+ $('notice').textContent=JSON.stringify(state)!==JSON.stringify(original)?'Unsaved changes':''
+ for(const m of ['parallel','sequential']){$(m).className=m===mode?'on':'';$(m).setAttribute('aria-pressed',m===mode)}
+ $('cards').innerHTML=order.map((n,i)=>{
+ const arrow=d=>'<button aria-label="Move '+n+(d<0?' earlier':' later')+'" data-move="'+d+'" data-index="'+i+'" '+(!state.links&&a[order[i+d]]?.blocking===a[n].blocking?'':'disabled')+'>'+(d<0?'←':'→')+'</button>'
+ return '<article><div class="row"><div class="row">'+icon(n)+'<b>'+label(n)+'</b></div><input aria-label="Enable '+n+'" type="checkbox" data-toggle="'+n+'" '+(a[n].enabled?'checked':'')+'></div><p>'+esc(help[n]||'Custom agent')+'</p><div class="row"><button data-edit="'+n+'">Edit rules</button><div>'+arrow(-1)+' '+arrow(1)+'</div></div></article>'
+ }).join('')
+ $('save').disabled=$('run').disabled=!active.length
+}
+document.onclick=e=>{
+ const el=e.target.closest('button')
+ if(!el||!state)return
+ const {edit,move,index}=el.dataset
+ if(edit){editing=edit;$('title').textContent=state.agents[edit].display_name+' rules';$('help').textContent=help[edit]||'';const cfg=structuredClone(state.configs[edit])
+ $('profile').hidden=edit!=='style'
+ if(edit==='style'){
+  $('persona').value=cfg.persona
+  $('questions').value=cfg.max_questions
+  $('writing').checked=cfg.writing_checks
+  delete cfg.persona;delete cfg.max_questions;delete cfg.writing_checks
+ }
+ $('json').value=JSON.stringify(cfg,null,2);$('issues').textContent='';$('editor').showModal()}
+ if(move){const i=+index,j=i+Number(move),o=state.order;[o[i],o[j]]=[o[j],o[i]];state.positions={};draw()}
+}
+$('cards').onchange=e=>{state.agents[e.target.dataset.toggle].enabled=e.target.checked;if(state.links){
+ const n=e.target.dataset.toggle
+ state.links=state.links.filter(pair=>!pair.includes(n))
+ if(e.target.checked&&!state.positions[n])state.positions[n]=[256,Math.max(...Object.values(points).map(p=>p[1]))+100]
+ }else state.positions={}
+ draw()}
+for(const m of ['parallel','sequential'])$(m).onclick=()=>{state.mode=m;if(!state.links)state.positions={};draw()}
+$('cancel').onclick=()=>$('editor').close()
+$('apply').onclick=()=>{try{const cfg=JSON.parse($('json').value)
+ if(!cfg||Array.isArray(cfg)||typeof cfg!=='object')throw Error('Expected a settings object')
+ if(editing==='style'){
+  cfg.persona=$('persona').value.trim()
+  cfg.max_questions=$('questions').valueAsNumber
+  cfg.writing_checks=$('writing').checked
+  if(!cfg.persona||!Number.isInteger(cfg.max_questions)||cfg.max_questions<0)throw Error('Enter a persona and a nonnegative whole number')
+ }
+ state.configs[editing]=cfg;$('editor').close();draw()}catch(e){$('issues').textContent=e.message}}
+$('reset').onclick=()=>{state=structuredClone(original);draw()}
+$('draft').oninput=()=>{version++;$('result').textContent='Run again to review the edited draft.'}
+$('save').onclick=async()=>{
+ const snapshot=structuredClone(state)
+ try{await api('save',snapshot);original=snapshot;draw();if(!$('notice').textContent)$('notice').textContent='Loadout saved.'}catch(e){$('notice').textContent=e.message}
+}
+$('run').onclick=async()=>{
+ const id=++version
+ try{
+ const {report,ms}=await api('run',{...state,draft:$('draft').value})
+ if(id!==version)return
+ showReport({report,ms})
+ }catch(e){$('result').textContent=e.message}
+}
+function showReport({report,ms}){
+ const lines=[report.decision.toUpperCase()+' · '+ms+' ms']
+ for(const [n,list] of Object.entries(report)){
+ if(n==='decision')continue
+ lines.push(state.agents[n].display_name+' — '+(list===null?'Skipped':list.length?list.map(f=>'Line '+f.line+' · '+(f.action||f.status||JSON.stringify(f))+(f.source?' ('+f.source+')':'')).join('\n'):'No flags'))
+ }
+ $('result').textContent=lines.join('\n')
+}
+function options(){
+ const provider=$('provider').value
+ return {provider,model:$('model').value,base:$('base').value,key:provider==='api'?$('key').value:''}
+}
+function privacy(){
+ const remote=$('provider').value==='api'
+ $('privacy').textContent=(remote?'The API receives your prompt. Verify the URL before sending your key. ':'')+
+ ($('postprocess').checked&&state?.agents.style?.enabled?'Behavior instructions go to the model before review.':'')
+}
+async function listModels(){
+ const opts=options()
+ $('modelNote').textContent='Loading…'
+ try{
+  const {models}=await api('models',opts)
+  if(opts.provider!==$('provider').value)return
+  $('models').replaceChildren(...models.map(m=>new Option(m,m)))
+  if(!$('model').value)$('model').value=models[0]||''
+  $('modelNote').textContent=models.length+' available'
+ }catch(e){$('modelNote').textContent=e.message}
+}
+function sourceChanged(){
+ const p=$('provider').value
+ $('baseRow').hidden=!['api','local'].includes(p)
+ $('base').value=p==='api'?state.defaults.api:state.defaults.local
+ $('keyRow').hidden=p!=='api'
+ $('key').value=$('model').value=$('modelNote').textContent=''
+ $('key').placeholder=state.defaults.has_key?'Server key available for configured URL':'Used for this session only'
+ if(p===state.defaults.provider)$('model').value=state.defaults.model
+ $('models').replaceChildren()
+ privacy()
+ if(p==='windows'||p==='ollama')listModels()
+}
+$('provider').onchange=sourceChanged
+$('base').oninput=()=>{$('key').value='';$('models').replaceChildren();$('model').value=''}
+$('listModels').onclick=listModels
+$('postprocess').onchange=privacy
+$('generate').onclick=async()=>{
+ const id=++version
+ const btn=$('generate')
+ btn.disabled=true
+ $('timing').textContent='Generating…'
+ $('draft').readOnly=true
+ $('run').disabled=true
+ document.querySelectorAll('main>*:not(#generator)').forEach(el=>el.inert=true)
+ $('generator').inert=true
+ try{
+  const data=await api('generate',{llm:options(),prompt:$('prompt').value,review:$('postprocess').checked,chain:state})
+  $('draft').value=data.draft
+  $('timing').textContent='Generation '+data.generation_ms+' ms'+(data.report?' · Review +'+data.ms+' ms':'')
+  if(data.report)showReport(data)
+  else $('result').textContent='Generated without review.'
+  $('output').scrollIntoView({behavior:'smooth',block:'center'})
+ }catch(e){$('timing').textContent=e.message}
+ finally{
+  document.querySelectorAll('main>*').forEach(el=>el.inert=false)
+  btn.disabled=false
+  $('draft').readOnly=false
+  $('run').disabled=!state.order.some(n=>state.agents[n].enabled)
+ }
+}
+api('state').then(data=>{data.defaults??={api:'https://api.openai.com/v1',local:'http://127.0.0.1:1234/v1'};original=data;state=structuredClone(data);$('draft').value='';$('win').hidden=!data.windows
+ $('provider').value=data.defaults.provider||(data.windows?'windows':'ollama')
+ $('generate').disabled=false
+ draw();sourceChanged()}).catch(e=>$('notice').textContent=e.message)
+</script></html>

@@ -1,0 +1,16 @@
+{
+  "rules": [
+    {
+      "action": "Remove the private key",
+      "pattern": "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
+    },
+    {
+      "action": "Remove the credential",
+      "pattern": "(?i)\\b(?:password|api[_ -]?key|secret|token)[\"']?\\s*[:=]\\s*[\"']?[^\\s\"']+|\\bBearer\\s+[\\w.-]+|\\b(?:sk-|ghp_)[\\w-]{12,}"
+    },
+    {
+      "action": "Check permission to share this email address",
+      "pattern": "[\\w.+-]+@[\\w.-]+\\.\\w+"
+    }
+  ]
+}

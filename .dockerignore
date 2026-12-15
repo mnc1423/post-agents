@@ -1,0 +1,10 @@
+*
+!*.py
+!agents/
+!agents/**
+!dashboard.html
+!settings.json
+!draft.txt
+!evidence.json
+**/__pycache__
+**/.env*
