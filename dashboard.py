@@ -27,7 +27,7 @@ def load():
         return (not agents[n]["blocking"], order.index(n) if n in order else len(order),
                 agents[n]["loading_order"], n)
     return dict(optimizer=optimizer.settings(settings.get("optimizer")), defaults=dict(provider=os.getenv("LLM_PROVIDER"), model=os.getenv("LLM_MODEL",""),
-                              api=llm.API_BASE, local=llm.LOCAL_BASE, has_key=bool(os.getenv("API_KEY"))),
+                              bases=llm.BASES, keys={p:bool(os.getenv(k)) for p,k in llm.KEYS.items()}),
                 windows=llm.WIN_CURL.exists(), links=settings.get("links"), positions=settings.get("positions", {}),
                 mode=settings.get("mode", "sequential"), order=sorted(agents, key=rank),
                 agents=agents, configs={n: read(ROOT/n/"config.json") for n in agents},

@@ -54,3 +54,51 @@ class GenerationTests(unittest.TestCase):
         self.assertEqual(headers["Authorization"], "Bearer test-secret")
         with self.assertRaises(ValueError):
             llm.models(dict(provider="api", base="https://other.example/v1"))
+
+    @patch.dict("os.environ", {"GEMINI_API_KEY":"google-test", "ANTHROPIC_API_KEY":"claude-test"})
+    @patch("http.client.HTTPSConnection")
+    def test_provider_keys(self, connection):
+        conn = connection.return_value
+        reply = conn.getresponse.return_value
+        reply.status = 200
+        reply.read.return_value = b'{"models":[{"name":"models/demo","supportedGenerationMethods":["generateContent"]},{"name":"models/embed"}],"data":[{"id":"demo"}]}'
+        for provider, header, key in [("gemini","x-goog-api-key","google-test"),
+                                     ("claude","x-api-key","claude-test")]:
+            self.assertEqual(llm.models(dict(provider=provider)), ["demo"])
+            headers = conn.request.call_args.args[-1]
+            self.assertEqual(headers[header],key)
+            self.assertNotIn("Authorization",headers)
+            self.assertNotIn(key,json.dumps(load()))
+            with self.assertRaises(ValueError):
+                llm.models(dict(provider=provider, base="https://other.example/v1"))
+
+    @patch("llm.request")
+    def test_gemini(self, request):
+        request.return_value = {"candidates":[{"content":{"parts":[{"thought":True,"text":"omit"},{"text":"Hi"}]}}]}
+        opts = dict(provider="gemini",model="models/demo")
+        self.assertEqual(llm.complete(opts,"Question","Rules"),"Hi")
+        _,path,payload=request.call_args.args
+        self.assertEqual(path,"/models/demo:generateContent")
+        self.assertEqual(payload["systemInstruction"]["parts"][0]["text"],"Rules")
+        self.assertEqual(payload["contents"][0]["parts"][0]["text"],"Question")
+        with self.assertRaises(ValueError):
+            llm.complete(dict(opts, model="../other"),"Hi")
+
+    @patch("llm.request")
+    def test_claude(self,request):
+        request.return_value={"content":[{"type":"thinking"},{"type":"text","text":"Hello"}]}
+        self.assertEqual(llm.complete(dict(provider="claude",model="demo"),"Question","Rules"),"Hello")
+        _,path,payload=request.call_args.args
+        self.assertEqual(path,"/messages")
+        self.assertEqual(payload["system"],"Rules")
+        self.assertEqual(payload["messages"],[{"role":"user","content":"Question"}])
+
+    @patch("http.client.HTTPConnection")
+    def test_local_endpoint(self,connection):
+        conn=connection.return_value
+        reply=conn.getresponse.return_value
+        reply.status=200
+        reply.read.return_value=b'{"models":[]}'
+        llm.models(dict(provider="ollama",base="http://127.0.0.1:12345",key="ignored"))
+        connection.assert_called_once_with("127.0.0.1",12345,timeout=12)
+        self.assertNotIn("Authorization",conn.request.call_args.args[-1])

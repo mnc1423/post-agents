@@ -12,6 +12,10 @@ services:
       LOCAL_BASE_URL: ${LOCAL_BASE_URL:-http://host.docker.internal:1234/v1}
       API_BASE_URL: ${API_BASE_URL:-https://api.openai.com/v1}
       API_KEY: ${API_KEY:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CLAUDE_BASE_URL: ${CLAUDE_BASE_URL:-https://api.anthropic.com/v1}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - loadout:/data
     restart: unless-stopped

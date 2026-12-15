@@ -55,8 +55,8 @@ dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}
 <h2>Generate a post</h2>
 <section class="test" id="generator">
 <div>
-<label>Model source<select id="provider"><option value="ollama">Local · Ollama</option><option id="win" value="windows">Local · Windows Ollama (WSL)</option><option value="local">Local · OpenAI compatible</option><option value="api">API · OpenAI compatible</option></select></label>
-<label id="baseRow" hidden>Base URL<input id="base" type="text"></label>
+<label>Model source<select id="provider"><option value="ollama">Local · Ollama</option><option id="win" value="windows">Local · Windows Ollama (WSL)</option><option value="local">Local · OpenAI compatible</option><option value="gemini">API · Google Gemini</option><option value="claude">API · Anthropic Claude</option><option value="api">API · OpenAI compatible</option></select></label>
+<label id="baseRow" hidden>Endpoint base URL<input id="base" type="text"></label>
 <label id="keyRow" hidden>API key<input type="password" autocomplete="off" id="key" placeholder="Used for this session only"></label>
 <label>Model ID<input id="model" type="text" list="models" placeholder="Enter a model or load the list"></label>
 <datalist id="models"></datalist>
@@ -326,12 +326,13 @@ $('preview').onclick=async()=>{
   $('details').open=true
  }catch(e){$('stats').textContent=e.message}
 }
+const isCloud=p=>['api','gemini','claude'].includes(p)
 function options(){
  const provider=$('provider').value
- return {provider,model:$('model').value,base:$('base').value,key:provider==='api'?$('key').value:''}
+ return {provider,model:$('model').value,base:$('base').value,key:isCloud(provider)?$('key').value:''}
 }
 function privacy(){
- const remote=$('provider').value==='api'
+ const remote=isCloud($('provider').value)
  $('privacy').textContent=(remote?'The API receives your prompt. Verify the URL before sending your key. ':'')+
  ($('postprocess').checked&&state?.agents.style?.enabled?'Behavior instructions go to the model before review.':'')
 }
@@ -340,7 +341,7 @@ async function listModels(){
  $('modelNote').textContent='Loading…'
  try{
   const {models}=await api('models',opts)
-  if(opts.provider!==$('provider').value)return
+  if(opts.provider!==$('provider').value||opts.base!==$('base').value)return
   $('models').replaceChildren(...models.map(m=>new Option(m,m)))
   if(!$('model').value)$('model').value=models[0]||''
   $('modelNote').textContent=models.length+' available'
@@ -348,18 +349,20 @@ async function listModels(){
 }
 function sourceChanged(){
  const p=$('provider').value
- $('baseRow').hidden=!['api','local'].includes(p)
- $('base').value=p==='api'?state.defaults.api:state.defaults.local
- $('keyRow').hidden=p!=='api'
+ $('baseRow').hidden=p==='windows'
+ $('base').value=state.defaults.bases[p]||''
+ $('keyRow').hidden=!isCloud(p)
  $('key').value=$('model').value=$('modelNote').textContent=''
- $('key').placeholder=state.defaults.has_key?'Server key available for configured URL':'Used for this session only'
+ $('key').placeholder=state.defaults.keys[p]?'Server key available for configured URL':'Enter the provider API key'
  if(p===state.defaults.provider)$('model').value=state.defaults.model
  $('models').replaceChildren()
  privacy()
  if(p==='windows'||p==='ollama')listModels()
 }
 $('provider').onchange=sourceChanged
-$('base').oninput=()=>{$('key').value='';$('models').replaceChildren();$('model').value=''}
+$('base').oninput=()=>{$('key').value='';$('modelNote').textContent=''
+ $('key').placeholder=state.defaults.keys[$('provider').value]&&$('base').value===state.defaults.bases[$('provider').value]?'Server key available for configured URL':'Enter the provider API key'
+ $('models').replaceChildren();$('model').value=''}
 $('listModels').onclick=listModels
 $('postprocess').onchange=privacy
 $('generate').onclick=async()=>{
@@ -387,7 +390,7 @@ $('generate').onclick=async()=>{
   $('run').disabled=!state.order.some(n=>state.agents[n].enabled)
  }
 }
-api('state').then(data=>{data.defaults??={api:'https://api.openai.com/v1',local:'http://127.0.0.1:1234/v1'};if(!data.optimizer){$('optimize').disabled=true;data.optimizer={enabled:false}}original=data;state=structuredClone(data);$('draft').value='';$('win').hidden=!data.windows
+api('state').then(data=>{if(!data.defaults?.bases)throw Error('Restart the dashboard server to load provider settings.');if(!data.optimizer){$('optimize').disabled=true;data.optimizer={enabled:false}}original=data;state=structuredClone(data);$('draft').value='';$('win').hidden=!data.windows
  $('provider').value=data.defaults.provider||(data.windows?'windows':'ollama')
  $('generate').disabled=false
  draw();sourceChanged()}).catch(e=>$('notice').textContent=e.message)

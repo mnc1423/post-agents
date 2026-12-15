@@ -1,6 +1,6 @@
 # Post review agents
 
-Generate posts using Ollama or an OpenAI-compatible model, then optionally review them with Security, Behavior and Facts. You can also review an existing draft without a model.
+Generate posts using Gemini, Claude, Ollama or an OpenAI-compatible model, then optionally review them with Security, Behavior and Facts. You can also review an existing draft without a model.
 
 ## Quick start
 
@@ -43,12 +43,16 @@ Open [the container dashboard](http://127.0.0.1:8766). Docker Desktop on Windows
 | Variable | Purpose |
 |---|---|
 | DASHBOARD_PORT | Port on localhost and in the container. Defaults to 8766 so native Python can use 8765. |
-| LLM_PROVIDER | Initial selection of ollama, local or api |
+| LLM_PROVIDER | Initial selection of ollama, local, api, gemini or claude |
 | LLM_MODEL | Initial model ID. Use a model available from the selected provider. |
 | OLLAMA_URL | Native Ollama root URL. Docker Desktop resolves host.docker.internal to the host. |
 | LOCAL_BASE_URL | HTTP base URL for a local compatible server, including /v1 |
 | API_BASE_URL | HTTPS base URL for the cloud provider, including /v1 |
 | API_KEY | Optional server key for the configured API base only. A manually entered key takes precedence. |
+| GEMINI_BASE_URL | Gemini API root including /v1beta |
+| GEMINI_API_KEY | Google Gemini key for the configured Gemini endpoint |
+| CLAUDE_BASE_URL | Anthropic API root including /v1 |
+| ANTHROPIC_API_KEY | Claude key for the configured Anthropic endpoint |
 
 Apply .env edits with `docker compose up -d`. Run `docker compose down` to stop and remove the container while keeping the loadout volume. The first start copies settings, agent JSON, draft and evidence into that volume. Container edits are independent from the native dashboard. Rebuilding leaves existing volume settings intact. Back up the volume before replacing it.
 
@@ -69,7 +73,17 @@ Run `python3 dashboard.py` in the project directory and open [the editor](http:/
 
 ### Generate before review
 
-Choose a model source, load the available models or enter a model ID, write a prompt and click **Generate**.
+Choose a model source and verify its endpoint. For cloud providers enter a session key or leave it blank to use the configured server key. Click **Load models** and choose a model, or enter a model ID directly. Write a prompt and click **Generate**.
+
+| Model source | Default endpoint | Authentication |
+|---|---|---|
+| [Google Gemini](https://ai.google.dev/api/generate-content) | https://generativelanguage.googleapis.com/v1beta | GEMINI_API_KEY |
+| [Anthropic Claude](https://platform.claude.com/docs/en/api/messages/create) | https://api.anthropic.com/v1 | ANTHROPIC_API_KEY |
+| OpenAI-compatible API | https://api.openai.com/v1 | API_KEY |
+| Local OpenAI-compatible | http://127.0.0.1:1234/v1 | None |
+| Ollama | http://127.0.0.1:11434 | None |
+
+Use a base URL without a model name or operation suffix. Each endpoint must implement the selected provider’s protocol. The Windows Ollama bridge has a fixed address. Compose uses host.docker.internal for local services. Other local addresses must be HTTP loopback or the exact configured local endpoint. Session keys clear when the source or endpoint changes. Server keys apply only to the matching provider and configured base. **Save loadout** excludes provider settings. To change startup defaults edit .env, including LLM_PROVIDER and a matching LLM_MODEL. Clear LLM_MODEL to select from the model list.
 
 - Local Ollama uses port 11434. Start Ollama first. If Python runs under WSL and Ollama runs on Windows, select Windows Ollama. This option uses Windows curl to reach Windows localhost.
 - Local OpenAI-compatible servers use a loopback HTTP base URL including the API prefix, for example `http://127.0.0.1:1234/v1`.
