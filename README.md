@@ -17,8 +17,9 @@ The Python tools require Python 3.10+ and use the standard library.
 
 ```sh
 python3 review.py draft.txt --evidence evidence.json
-python3 -m unittest
 ```
+
+Run the [test suite](tests/) from the project root with `python3 -m unittest`.
 
 Replace draft.txt with your post. The fictional sample returns exit code 1 because the growth figure needs verification. Omit --evidence to flag likely claims for manual review.
 
