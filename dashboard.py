@@ -7,7 +7,8 @@ from pathlib import Path
 from time import perf_counter
 
 import llm
-from preprocessing import context_optimizer as optimizer
+from preprocessing.client import optimize
+from preprocessing.settings import settings as optimizer_settings
 from agents.style.agent import system_prompt
 from chain import stages
 from review import ROOT, discover, review
@@ -26,7 +27,7 @@ def load():
     def rank(n):
         return (not agents[n]["blocking"], order.index(n) if n in order else len(order),
                 agents[n]["loading_order"], n)
-    return dict(optimizer=optimizer.settings(settings.get("optimizer")), defaults=dict(provider=os.getenv("LLM_PROVIDER"), model=os.getenv("LLM_MODEL",""),
+    return dict(optimizer=optimizer_settings(settings.get("optimizer")), defaults=dict(provider=os.getenv("LLM_PROVIDER"), model=os.getenv("LLM_MODEL",""),
                               bases=llm.BASES, keys={p:bool(os.getenv(k)) for p,k in llm.KEYS.items()}),
                 windows=llm.WIN_CURL.exists(), links=settings.get("links"), positions=settings.get("positions", {}),
                 mode=settings.get("mode", "sequential"), order=sorted(agents, key=rank),
@@ -97,7 +98,7 @@ def process(data, save):
                         links=data.get("links"), mode=data["mode"], overrides=data["configs"])
         return dict(report=result, ms=round(1000*(perf_counter()-start), 3))
     files = {BASE/"settings.json": {**read(BASE/"settings.json"), "mode":data["mode"], "order":data["order"],
-                                      "optimizer":optimizer.settings(data.get("optimizer")),
+                                      "optimizer":optimizer_settings(data.get("optimizer")),
                                       "positions":data.get("positions", {}), "links":data.get("links")}}
     for n, meta in discover().items():
         files[ROOT/n/"manifest.json"] = dict(meta, enabled=n in enabled)
@@ -114,9 +115,10 @@ def prepare(data):
     chain = data["chain"]
     enabled = validate(chain) if data["review"] else []
     system = system_prompt(chain["configs"]["style"]) if "style" in enabled else ""
-    config = optimizer.settings(chain.get("optimizer"))
+    config = optimizer_settings(chain.get("optimizer"))
+    # Preview and generation share this call; disabled requests skip the service.
     if config.pop("enabled"):
-        preview = optimizer.optimize(data["prompt"], data.get("context", ""), system=system, history=data.get("history"), **config)
+        preview = optimize(data["prompt"], data.get("context", ""), system=system, history=data.get("history"), **config)
     else:
         preview = {"prompt": data["prompt"]}
     return preview, system, enabled

@@ -29,14 +29,30 @@ Replace draft.txt with your post. The fictional sample returns exit code 1 becau
 The JSON report uses one-based line numbers. Exit codes are 0 for no flags, 1 for review and 2 for a hold or input error. Input errors go to stderr. Keep reports private because missed sensitive content may appear in quoted claims. Review drafts manually before publishing. The review CLI runs locally.
 
 ## Docker Compose
+<!-- The diagram shows the two Compose services, not the optional standalone build. -->
+
+```mermaid
+flowchart TD
+    browser["Browser"] <-->|"127.0.0.1:8766"| dashboard
+    subgraph network["Docker Compose network"]
+        dashboard["Post Agents · dashboard<br/>Generation and post-review"]
+        optimizer["Token Optimizer · optimizer<br/>Context selection and memory"]
+        dashboard -->|"POST /optimize · port 8767 (internal only)"| optimizer
+        optimizer -->|"Optimized prompt and token estimates"| dashboard
+    end
+    dashboard <-->|"Prompt and draft"| model["LLM provider<br/>Host Ollama or remote API"]
+    dashboard <-->|"/data"| loadout[("loadout volume")]
+```
 
 From the project directory, use the supplied .env or copy .env.example to .env if missing. Docker Compose reads it automatically. Keep the file private.
 
 ```sh
 docker compose up -d --build
 docker compose ps
-docker compose logs -f dashboard
+docker compose logs -f dashboard optimizer
 ```
+
+Compose starts two services. `dashboard` handles generation and post-review, owns the loadout volume and receives model credentials. `optimizer` runs context selection and conversation memory without credentials or a volume. Its port 8767 is not published to the host. When optimization is enabled, the dashboard sends the prompt, context, history, system instructions and optimizer options to `POST /optimize` over the Compose network. If the service goes down, enabled requests fail before generation; turn optimization off to bypass it. Native Python uses the in-process optimizer unless `OPTIMIZER_URL` is set.
 
 Open [the container dashboard](http://127.0.0.1:8766). Docker Desktop on Windows with WSL can use `docker.exe compose` for the same commands. Leave Ollama running on the host. The container uses the Local Ollama option, including when Ollama runs on Windows. It does not install a model, duplicate weights or require GPU passthrough.
 
@@ -54,18 +70,18 @@ Open [the container dashboard](http://127.0.0.1:8766). Docker Desktop on Windows
 | CLAUDE_BASE_URL | Anthropic API root including /v1 |
 | ANTHROPIC_API_KEY | Claude key for the configured Anthropic endpoint |
 
-Apply .env edits with `docker compose up -d`. Run `docker compose down` to stop and remove the container while keeping the loadout volume. The first start copies settings, agent JSON, draft and evidence into that volume. Container edits are independent from the native dashboard. Rebuilding leaves existing volume settings intact. Back up the volume before replacing it.
+Apply .env edits with `docker compose up -d`. Run `docker compose down` to stop and remove both containers while keeping the loadout volume. The first start copies settings, agent JSON, draft and evidence into that volume. Container edits are independent from the native dashboard. Rebuilding leaves existing volume settings intact. Back up the volume before replacing it.
 
 Keep private drafts and evidence out of the build directory. Docker copies draft.txt, evidence.json and agent configurations into the image. The API key in .env stays out of the image and dashboard state. Anyone with Docker administration access can inspect environment variables. Keep the dashboard bound to localhost on a trusted computer. On native Linux configure a host address reachable from the container or use a model service on the same Docker network.
 
 ### Standalone Docker
 
 ```sh
-docker build -t post-agents:local .
-docker run --rm --env-file .env -p 127.0.0.1:8766:8766 -v post-agents-data:/data post-agents:local
+docker build --target standalone -t post-agents:standalone .
+docker run --rm --env-file .env -p 127.0.0.1:8766:8766 -v post-agents-data:/data post-agents:standalone
 ```
 
-This example uses a separate named volume. Match both port numbers to DASHBOARD_PORT if changed. Stop Compose first if using the same port.
+This optional single-container build runs optimization in process and uses a separate named volume. Match both port numbers to DASHBOARD_PORT if changed. Stop Compose first if using the same port.
 
 ## Local dashboard
 

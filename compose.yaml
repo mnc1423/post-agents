@@ -1,10 +1,23 @@
 services:
+  # Only the dashboard publishes a host port and mounts the loadout volume.
+  optimizer:
+    build:
+      context: .
+      target: optimizer
+    image: token-optimizer:local
+    restart: unless-stopped
   dashboard:
-    build: .
+    build:
+      context: .
+      target: dashboard
     image: post-agents:local
+    depends_on:
+      optimizer:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${DASHBOARD_PORT:-8766}:${DASHBOARD_PORT:-8766}"
     environment:
+      OPTIMIZER_URL: http://optimizer:8767
       DASHBOARD_PORT: ${DASHBOARD_PORT:-8766}
       LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
       LLM_MODEL: ${LLM_MODEL:-}

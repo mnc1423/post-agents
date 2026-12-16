@@ -1,7 +1,5 @@
 """Select relevant, user-supplied context without making a model call."""
-import json
 import re
-from pathlib import Path
 from time import perf_counter
 
 from preprocessing.dictionary_summary import select as summarize_history
@@ -9,29 +7,7 @@ from preprocessing.sliding_window import select as select_window
 from preprocessing.sliding_window.agent import render as render_turn
 
 
-def settings(overrides=None):
-    config = json.loads(Path(__file__).with_name("config.json").read_text())
-    for name in ("dictionary_summary", "sliding_window"):
-        defaults = json.loads((Path(__file__).resolve().parents[1]/name/"config.json").read_text())
-        custom = overrides.get(name, {}) if isinstance(overrides, dict) else {}
-        if not isinstance(custom, dict) or custom.keys() - defaults.keys():
-            raise ValueError("Invalid memory settings")
-        defaults.update(custom)
-        if type(defaults["enabled"]) is not bool or any(
-                type(v) is not int or v < 1 for k,v in defaults.items() if k != "enabled"):
-            raise ValueError("Memory limits must be positive integers")
-        config[name] = defaults
-    if overrides is not None:
-        if not isinstance(overrides, dict) or overrides.keys() - config.keys():
-            raise ValueError("Invalid context settings")
-        config.update({k:v for k,v in overrides.items() if k not in ("dictionary_summary","sliding_window")})
-    if type(config["budget"]) is not int or config["budget"] < 1:
-        raise ValueError("Enter a positive whole number for the input budget.")
-    if any(type(config[k]) is not bool for k in ("enabled", "deduplicate", "summarize")):
-        raise ValueError("Context switches must be true or false.")
-    return config
-
-
+# Settings validation now lives in preprocessing.settings so the dashboard can use it independently.
 STOP_WORDS = frozenset(
     "a an the is are to of at in on as and or for about from with by it this that "
     "please write me tell give one sentence".split()
