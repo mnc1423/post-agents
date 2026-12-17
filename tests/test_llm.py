@@ -55,7 +55,7 @@ class GenerationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             llm.models(dict(provider="api", base="https://other.example/v1"))
 
-    @patch.dict("os.environ", {"GEMINI_API_KEY":"google-test", "ANTHROPIC_API_KEY":"claude-test"})
+    @patch.dict("os.environ", {"GEMINI_API_KEY":"google-test", "ANTHROPIC_API_KEY":"claude-test", "HF_TOKEN":"hf-test"})
     @patch("http.client.HTTPSConnection")
     def test_provider_keys(self, connection):
         conn = connection.return_value
@@ -63,11 +63,13 @@ class GenerationTests(unittest.TestCase):
         reply.status = 200
         reply.read.return_value = b'{"models":[{"name":"models/demo","supportedGenerationMethods":["generateContent"]},{"name":"models/embed"}],"data":[{"id":"demo"}]}'
         for provider, header, key in [("gemini","x-goog-api-key","google-test"),
-                                     ("claude","x-api-key","claude-test")]:
+                                     ("claude","x-api-key","claude-test"),
+                                     ("huggingface","Authorization","Bearer hf-test")]:
             self.assertEqual(llm.models(dict(provider=provider)), ["demo"])
             headers = conn.request.call_args.args[-1]
             self.assertEqual(headers[header],key)
-            self.assertNotIn("Authorization",headers)
+            if provider != "huggingface":
+                self.assertNotIn("Authorization",headers)
             self.assertNotIn(key,json.dumps(load()))
             with self.assertRaises(ValueError):
                 llm.models(dict(provider=provider, base="https://other.example/v1"))
@@ -98,7 +100,7 @@ class GenerationTests(unittest.TestCase):
         conn=connection.return_value
         reply=conn.getresponse.return_value
         reply.status=200
-        reply.read.return_value=b'{"models":[]}'
-        llm.models(dict(provider="ollama",base="http://127.0.0.1:12345",key="ignored"))
+        reply.read.return_value=b'{"data":[]}'
+        llm.models(dict(provider="local",base="http://127.0.0.1:12345",key="ignored"))
         connection.assert_called_once_with("127.0.0.1",12345,timeout=12)
         self.assertNotIn("Authorization",conn.request.call_args.args[-1])
