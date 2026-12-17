@@ -24,6 +24,9 @@ input{appearance:none;width:40px;border-radius:20px;background:#bbc8c6;padding:3
 textarea{display:block;width:100%;border:1px solid #ccd9d6;border-radius:10px;resize:vertical;padding:12px;line-height:1.55;margin:10px 0}
 dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}#json{font:14px/1.55 monospace}
 #result{overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.65}#notice{color:#a24a14;margin:8px 0}#issues{color:#ae3a28}
+.optimization-summary{display:flex;align-items:baseline;gap:10px;margin:12px 0 4px;padding:12px 14px;border:1px solid #b8ddd2;border-radius:10px;background:#edf9f4;color:#125447}.optimization-summary span{color:#42645d;font-size:14px}
+#optimizerTest input[type=file]{appearance:auto;width:100%;background:white;border:1px solid #ccd9d6;border-radius:9px;padding:9px;margin:6px 0 14px}
+.page{display:none}.page.active{display:block}.page-nav{margin:24px 0 8px;justify-content:flex-start;border-bottom:1px solid #dce4e1}.page-nav button{border-radius:9px 9px 0 0;border-bottom:3px solid transparent}.page-nav button.on{border-bottom-color:#106f5e;background:#eaf9f2;color:#125447}
 @media(max-width:800px){.flow{flex-direction:column}.arrow{transform:rotate(90deg)}.node{min-width:190px}main{margin:18px auto}}
 
 .flow{display:block;padding:0;height:380px;overflow:auto}
@@ -52,10 +55,12 @@ dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}
 <div class="row"><div><h1>Agent loadout</h1><p>Choose which checks run after generation.</p></div>
 <div class="row"><button id="reset">Reset changes</button><button id="save" class="primary">Save loadout</button></div></div>
 <div id="notice" role="status"></div>
+<nav class="row page-nav" aria-label="Dashboard pages"><button class="on" data-page-button="generate">Generate</button><button data-page-button="optimizer">Context Optimizer</button><button data-page-button="review">Review &amp; Agents</button></nav>
+<section class="page active" data-page="generate">
 <h2>Generate a post</h2>
 <section class="test" id="generator">
 <div>
-<label>Model source<select id="provider"><option value="ollama">Local · Ollama</option><option id="win" value="windows">Local · Windows Ollama (WSL)</option><option value="local">Local · OpenAI compatible</option><option value="gemini">API · Google Gemini</option><option value="claude">API · Anthropic Claude</option><option value="api">API · OpenAI compatible</option></select></label>
+<label>Model source<select id="provider"><option value="local">Local · OpenAI compatible</option><option value="huggingface">API · Hugging Face</option><option value="gemini">API · Google Gemini</option><option value="claude">API · Anthropic Claude</option><option value="api">API · OpenAI compatible</option></select></label>
 <label id="baseRow" hidden>Endpoint base URL<input id="base" type="text"></label>
 <label id="keyRow" hidden>API key<input type="password" autocomplete="off" id="key" placeholder="Used for this session only"></label>
 <label>Model ID<input id="model" type="text" list="models" placeholder="Enter a model or load the list"></label>
@@ -83,13 +88,29 @@ dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}
 <div class="row"><small id="memoryCount"></small><button id="forget">Clear history</button></div>
 </details>
 <button id="preview">Preview model input</button>
-<p id="stats" aria-live="polite"></p>
+<div id="optimizationSummary" class="optimization-summary" hidden aria-live="polite"><b>Context Optimizer</b><span id="stats"></span></div>
 <details id="details" hidden><summary>Selected notes and prompt</summary><textarea id="prepared" readonly rows="6" aria-label="Optimized user message"></textarea></details>
 </div>
 <label class="row">Apply agent chain after generation<input id="postprocess" type="checkbox"></label>
 <small id="privacy"></small>
 <div class="row"><button id="generate" class="primary" disabled>Generate</button><small id="timing" role="status"></small></div></div>
 </section>
+</section>
+<section class="page" data-page="optimizer">
+<h2>Test Context Optimizer</h2>
+<section class="test" id="optimizerTest">
+<div>
+<label>Text file<input id="testFile" type="file" accept=".txt,.md,text/plain,text/markdown"></label>
+<small>Loads the file locally for optimization testing. No LLM generation is performed.</small>
+<label for="testPrompt">Test instruction</label>
+<textarea id="testPrompt" rows="3">Summarize the important information in this text.</textarea>
+<button id="testRun" class="primary" disabled>Run Context Optimizer test</button>
+<p id="testStats" aria-live="polite"></p>
+</div>
+<div><label for="testOutput"><b>Optimized text</b></label><textarea id="testOutput" rows="10" readonly placeholder="Choose a text file to see the reduced context."></textarea></div>
+</section>
+</section>
+<section class="page" data-page="review">
 <h2 id="output">Generated draft</h2>
 <div class="test"><div><label for="draft"><b>Post text</b></label><textarea id="draft" rows="7"></textarea>
 <button class="primary" id="run">▷ Run review</button></div><div><b>Review results</b><p id="result" aria-live="polite">Run the current loadout to see findings and elapsed time.</p></div></div>
@@ -99,6 +120,7 @@ dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}
 <div id="flow" class="flow"><div id="board"></div></div>
 <p id="hint" style="margin-top:8px"></p>
 <h2>Agents <small id="count"></small></h2><div class="cards" id="cards"></div>
+</section>
 </main>
 <dialog id="editor"><h3 id="title"></h3><p id="help"></p><div id="profile" hidden><label>Assistant persona<textarea id="persona" rows="3"></textarea></label>
 <label>Max questions per reply <input type="number" min="0" step="1" id="questions" style="appearance:auto;width:74px;background:white;border-radius:6px"></label>
@@ -107,6 +129,15 @@ dialog{width:min(550px,94%);color:inherit}dialog::backdrop{background:#112d3366}
 <textarea aria-label="Agent JSON settings" rows="14" id="json"></textarea><p id="issues"></p><div class="row"><button id="cancel">Cancel</button><button class="primary" id="apply">Apply changes</button></div></dialog>
 <script>
 const $=id=>document.getElementById(id)
+function activatePage(name){
+ document.querySelectorAll('[data-page]').forEach(page=>page.classList.toggle('active',page.dataset.page===name))
+ document.querySelectorAll('[data-page-button]').forEach(button=>{
+  const active=button.dataset.pageButton===name
+  button.classList.toggle('on',active)
+  button.setAttribute('aria-current',active?'page':'false')
+ })
+}
+document.querySelectorAll('[data-page-button]').forEach(button=>button.onclick=()=>activatePage(button.dataset.pageButton))
 let state,original,editing,version=0
 const help={security:'Scan for credentials, private keys and email addresses.',style:'Set the assistant persona, tone and follow-up limits.',facts:'Compare claims with evidence and flag missing sources.'}
 const icon=n=>'<span class="icon '+n+'">'+({security:'♢',style:'◎',facts:'✓'}[n]||'◇')+'</span>'
@@ -299,6 +330,7 @@ function showReport({report,ms}){
 let previewId=0
 function invalidatePreview(){
  previewId++
+ $('optimizationSummary').hidden=true
  $('details').hidden=true
  $('stats').textContent=''
  $('prepared').value=''
@@ -364,7 +396,8 @@ function inputs(){
          context:state.optimizer.enabled?$('context').value:''}
 }
 function showContext(p){
- $('stats').textContent='Estimated tokens '+p.before+' → '+p.after+' · '+p.ms+' ms'+
+ $('optimizationSummary').hidden=false
+ $('stats').textContent='Estimated tokens '+p.before+' → '+p.after+' · Saved '+p.saved+' tokens ('+p.saved_percent+'%) · '+p.ms+' ms'+
   (memoryActive()?' · '+p.retained_turns+' recent turns · '+p.dictionary_entries+' facts':'')+p.changes.map(c=>' · Note '+c.paragraph+' '+c.reason).join('')
  $('prepared').value=p.prompt
  $('details').hidden=false
@@ -385,7 +418,35 @@ $('preview').onclick=async()=>{
   $('details').open=true
  }catch(e){$('stats').textContent=e.message}
 }
-const isCloud=p=>['api','gemini','claude'].includes(p)
+let testText=''
+$('testFile').onchange=()=>{
+ const file=$('testFile').files[0]
+ testText=''
+ $('testRun').disabled=true
+ $('testOutput').value=''
+ $('testStats').textContent=''
+ if(!file)return
+ if(file.size>1000000){$('testStats').textContent='Choose a text file smaller than 1 MB.';return}
+ const reader=new FileReader()
+ reader.onload=()=>{testText=String(reader.result||'');$('testRun').disabled=!testText.trim();$('testStats').textContent=testText.trim()?'Loaded '+file.name+' · '+testText.length+' characters':'The selected file is empty.'}
+ reader.onerror=()=>{$('testStats').textContent='Could not read the selected file.'}
+ reader.readAsText(file)
+}
+$('testRun').onclick=async()=>{
+ const prompt=$('testPrompt').value.trim()
+ if(!testText.trim()||!prompt){$('testStats').textContent='Choose a text file and enter a test instruction.';return}
+ const chain=structuredClone(state)
+ chain.optimizer.enabled=true
+ $('testRun').disabled=true
+ $('testStats').textContent='Optimizing…'
+ try{
+  const p=await api('preview',{history:[],prompt,review:false,chain,context:testText})
+  $('testOutput').value=p.prompt
+  $('testStats').textContent='Estimated tokens '+p.before+' → '+p.after+' · Saved '+p.saved+' tokens ('+p.saved_percent+'%) · '+p.ms+' ms'
+ }catch(e){$('testStats').textContent=e.message}
+ finally{$('testRun').disabled=!testText.trim()}
+}
+const isCloud=p=>['api','huggingface','gemini','claude'].includes(p)
 function options(){
  const provider=$('provider').value
  return {provider,model:$('model').value,base:$('base').value,key:isCloud(provider)?$('key').value:''}
@@ -409,7 +470,7 @@ async function listModels(){
 }
 function sourceChanged(){
  const p=$('provider').value
- $('baseRow').hidden=p==='windows'
+ $('baseRow').hidden=false
  $('base').value=state.defaults.bases[p]||''
  $('keyRow').hidden=!isCloud(p)
  $('key').value=$('model').value=$('modelNote').textContent=''
@@ -418,7 +479,6 @@ function sourceChanged(){
  $('models').replaceChildren()
  privacy()
  refreshMemory()
- if(p==='windows'||p==='ollama')listModels()
 }
 $('provider').onchange=sourceChanged
 $('base').oninput=()=>{$('key').value='';$('modelNote').textContent=''
@@ -458,8 +518,8 @@ $('generate').onclick=async()=>{
   $('run').disabled=!state.order.some(n=>state.agents[n].enabled)
  }
 }
-api('state').then(data=>{if(!data.defaults?.bases)throw Error('Restart the dashboard server to load provider settings.');if(!data.optimizer?.sliding_window)throw Error('Restart the dashboard server to load memory settings.');original=data;state=structuredClone(data);$('draft').value='';$('win').hidden=!data.windows
- $('provider').value=data.defaults.provider||(data.windows?'windows':'ollama')
+api('state').then(data=>{if(!data.defaults?.bases)throw Error('Restart the dashboard server to load provider settings.');if(!data.optimizer?.sliding_window)throw Error('Restart the dashboard server to load memory settings.');original=data;state=structuredClone(data);$('draft').value=''
+ $('provider').value=['local','huggingface','gemini','claude','api'].includes(data.defaults.provider)?data.defaults.provider:'local'
  $('generate').disabled=false
  draw();sourceChanged()}).catch(e=>$('notice').textContent=e.message)
 </script></html>
