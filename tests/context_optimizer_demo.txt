@@ -1,0 +1,45 @@
+Atlas Billing Platform — Customer Launch Brief
+
+Atlas Billing is a lightweight invoicing platform for small businesses that need to reconcile incoming payments with invoices. The product is designed for teams that currently rely on spreadsheets, shared mailboxes, and manual exports from their banking provider. The primary value proposition is faster invoice matching with fewer repetitive checks for finance staff.
+
+The public launch is scheduled for 14 March 2027. The launch announcement should describe Atlas as available to new customers in the United Kingdom, Ireland, Germany, France, Spain, and the Netherlands. Existing pilot customers will be migrated automatically during the week before launch, subject to their administrator confirming the billing workspace.
+
+The main customer benefit is automated invoice matching. Atlas compares invoice references, supplier names, payment amounts, dates, and currencies, then presents a confidence score and an explanation for every suggested match. Users can approve high-confidence matches in batches while retaining the ability to correct or reject individual suggestions.
+
+Customer support is available Monday through Friday from 09:00 to 17:00 KST via in-app chat. Urgent service incidents should be reported through the in-app chat rather than by email because the support team can attach the conversation to the incident record. The status page is used for broad outage communication and does not replace a customer support ticket.
+
+The default onboarding flow asks an administrator to connect a billing workspace, invite at least one finance teammate, import open invoices, and connect a supported bank feed. A sample workspace is available for evaluation and contains synthetic data only. Customer data must never be copied into the sample workspace.
+
+The first supported import formats are CSV and XLSX. CSV imports require a header row and accept UTF-8 text. XLSX workbooks may contain multiple sheets, but Atlas reads only the sheet selected during the import step. Files larger than 25 MB are rejected with a message explaining how to split the export into smaller date ranges.
+
+Atlas stores invoice metadata, matching decisions, audit events, and workspace configuration. Access is controlled by workspace membership and role. Administrators can invite teammates, configure integrations, and change retention settings. Members can review and approve matches but cannot change workspace security settings. Read-only collaborators can inspect reports without approving transactions.
+
+The product team has chosen a calm visual style using deep teal, pale mint, warm gray, and a small amount of amber for review-required states. The old marketing site used a blue border and serif headings, but those choices are not part of the new launch identity. The product logo is a simple geometric mark that should remain legible at 24 pixels.
+
+The launch email should be concise and factual. It should mention the launch date, the faster invoice matching benefit, and the supported regions. It should not promise that every invoice will be matched automatically, because low-confidence records still require human review. It should not claim that Atlas eliminates the need for accounting controls or approvals.
+
+The suggested launch headline is “Spend less time matching invoices.” A supporting sentence can explain that Atlas identifies likely matches, shows why they were suggested, and lets finance teams approve them in batches. Avoid describing the product as autonomous bookkeeping because that wording overstates the current feature set.
+
+The pilot program began with twelve companies across three industries: professional services, wholesale distribution, and subscription software. Pilot feedback frequently mentioned that the explanation beside each suggested match was more useful than a simple yes-or-no recommendation. Several pilot participants asked for an export of the audit history for their monthly close process.
+
+The first release includes an audit history export in CSV format. Each exported row includes the invoice identifier, payment identifier, decision, actor, timestamp, and previous decision where applicable. The export is generated from the workspace history and is not intended to replace a customer's accounting system of record.
+
+The roadmap includes purchase-order matching, configurable approval thresholds, additional bank connectors, and regional tax fields. These items are planned but are not included in the public launch announcement. Product managers should avoid presenting roadmap items as commitments unless a separate release note has approved the wording.
+
+Security review is required before enabling a new bank connector. Connector credentials are stored by the integration service and are never included in application logs. Support agents must not request a customer's password, one-time code, full bank statement, or API secret in chat. Suspected credential exposure should be escalated through the internal incident process.
+
+The privacy notice explains that Atlas processes account, invoice, payment, and workspace activity data to provide matching and reporting features. Data is processed on behalf of the workspace customer. The notice also describes subprocessors, deletion requests, and the circumstances under which security logs may be retained after a workspace is closed.
+
+The release checklist includes finalizing translated interface strings, confirming the status-page subscription, verifying the support rota, publishing the help-center article, testing the migration banner, and reviewing the rollback plan. These checklist items are operational details and should not crowd the short customer-facing announcement.
+
+The launch webinar is planned for 20 March at 16:00 UTC. It will demonstrate importing invoices, reviewing suggested matches, approving a batch, correcting one low-confidence result, and downloading the audit history. Registration is optional and the recording will be posted to the help center after accessibility captions are reviewed.
+
+The finance team is preparing a launch budget with separate lines for translation, webinar production, customer education, and event tooling. The current forecast is internal planning information. It should not be included in customer communications or used as evidence for product performance claims.
+
+The service has a 99.9 percent monthly availability target for the production application, measured according to the service agreement. Availability targets are not guarantees of uninterrupted access. The launch copy should not include the target unless the legal and support teams approve the surrounding qualification.
+
+Common customer questions include whether Atlas replaces an accounting system, whether a bank connection is mandatory, how corrections are recorded, and whether multiple currencies are supported. The answer is that Atlas complements an accounting system, a bank feed is optional for imported workflows, corrections are recorded in the audit history, and supported currency behavior depends on the connected integration and workspace configuration.
+
+For a short product summary, retain these facts: Atlas launches on 14 March 2027; its primary benefit is faster invoice matching; suggested matches include explanations and confidence scores; low-confidence records remain subject to human review; and support is available Monday through Friday from 09:00 to 17:00 KST through in-app chat.
+
+The launch team meets on Tuesday to discuss next year's budget. The office kitchen will be renovated in April. The company retreat is planned for the second week of June, although the location has not been selected. These notes are unrelated to the product summary and are included to make context selection behavior easy to inspect in the demo.
