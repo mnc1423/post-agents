@@ -19,10 +19,11 @@ services:
     environment:
       OPTIMIZER_URL: http://optimizer:8767
       DASHBOARD_PORT: ${DASHBOARD_PORT:-8766}
-      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_PROVIDER: ${LLM_PROVIDER:-local}
       LLM_MODEL: ${LLM_MODEL:-}
-      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       LOCAL_BASE_URL: ${LOCAL_BASE_URL:-http://host.docker.internal:1234/v1}
+      HF_BASE_URL: ${HF_BASE_URL:-https://router.huggingface.co/v1}
+      HF_TOKEN: ${HF_TOKEN:-}
       API_BASE_URL: ${API_BASE_URL:-https://api.openai.com/v1}
       API_KEY: ${API_KEY:-}
       GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
