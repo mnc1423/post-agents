@@ -103,7 +103,10 @@ def optimize(prompt, context="", *, system="", budget=2048, deduplicate=True, su
         selected[i] = text
         remaining = space - size(text)
     result = render([selected[i] for i in sorted(selected)])
-    return dict(prompt=result, before=before, after=estimate(result),
+    after = estimate(result)
+    saved = max(0, before - after)
+    return dict(prompt=result, before=before, after=after, saved=saved,
+                saved_percent=round(saved / before * 100, 1) if before else 0,
                 retained_turns=turns, dictionary_entries=entries,
                 changes=[dict(paragraph=i+1, reason=reasons[i]) for i in sorted(reasons)],
                 ms=round((perf_counter()-start)*1000, 3))
