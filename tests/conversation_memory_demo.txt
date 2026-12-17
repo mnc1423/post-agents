@@ -1,0 +1,151 @@
+CONVERSATION MEMORY DEMO
+=========================
+
+Use this file as a long reference conversation when testing the Context Optimizer. Each turn is labeled so it can be pasted into a text-file test or split into user/assistant history pairs.
+
+Turn 01 — User
+I am preparing a launch plan for Atlas Billing. Please remember that Atlas is an invoicing platform for small businesses. Its main benefit is faster invoice matching, and it explains why each match was suggested instead of silently making a decision.
+
+Turn 01 — Agent
+I’ll keep those details in mind. Atlas Billing is an invoicing platform for small businesses, focused on faster invoice matching with an explanation and confidence score for each suggestion. I’ll treat human review of uncertain matches as an important product constraint.
+
+Turn 02 — User
+The public launch date is 14 March 2027. The launch regions are the United Kingdom, Ireland, Germany, France, Spain, and the Netherlands. Pilot customers will be migrated during the week before launch after their workspace administrator confirms the migration.
+
+Turn 02 — Agent
+Recorded. The public launch is 14 March 2027 across six European markets: the United Kingdom, Ireland, Germany, France, Spain, and the Netherlands. Pilot customers move during the preceding week, and an administrator must confirm the workspace migration.
+
+Turn 03 — User
+Our primary audience is a finance manager at a company with five to fifty employees. These teams often use spreadsheets, shared mailboxes, and manual bank exports. They care about reducing repetitive reconciliation work, but they do not want to give up approval controls.
+
+Turn 03 — Agent
+That audience suggests a practical message: Atlas reduces repetitive reconciliation work while preserving approval controls. I’ll avoid describing it as autonomous bookkeeping, since finance managers still need to review low-confidence records.
+
+Turn 04 — User
+The product can compare invoice references, supplier names, payment amounts, dates, and currencies. It produces a confidence score and a short explanation for every suggested match. High-confidence matches can be approved in batches, while an individual match can be corrected or rejected.
+
+Turn 04 — Agent
+The matching workflow therefore has five useful inputs—reference, supplier, amount, date, and currency—and two useful outputs: confidence and explanation. The operational distinction is batch approval for high-confidence results versus individual review for corrections and rejections.
+
+Turn 05 — User
+Support is available Monday through Friday from 09:00 to 17:00 KST through in-app chat. Customers should use in-app chat for urgent incidents because the conversation can be attached to the incident record. The public status page is for broad outage communication and does not replace a support ticket.
+
+Turn 05 — Agent
+I’ll retain that support guidance. Support hours are Monday through Friday, 09:00–17:00 KST, through in-app chat. Urgent incidents belong in chat; the status page communicates broad outages but is not a substitute for a ticket.
+
+Turn 06 — User
+The onboarding flow is: create a billing workspace, invite a finance teammate, import open invoices, and connect a bank feed if the customer wants automatic payment updates. A bank feed is optional for customers who prefer imported files.
+
+Turn 06 — Agent
+The onboarding sequence is workspace creation, teammate invitation, open-invoice import, and optional bank-feed connection. I’ll make clear that Atlas supports an imported-file workflow and does not require a bank connection.
+
+Turn 07 — User
+The first import formats are CSV and XLSX. CSV files require a header row and UTF-8 encoding. XLSX workbooks can contain multiple sheets, but the customer selects which sheet Atlas reads. Files above 25 MB should be split into smaller date ranges.
+
+Turn 07 — Agent
+For the first release, customers can import CSV or XLSX. CSV requires a header row and UTF-8. XLSX supports multiple sheets but reads only the selected sheet. A file larger than 25 MB should be divided by date range before import.
+
+Turn 08 — User
+Atlas has three roles. Administrators invite teammates, configure integrations, and change retention settings. Members review and approve matches but cannot change workspace security settings. Read-only collaborators can inspect reports without approving transactions.
+
+Turn 08 — Agent
+The permissions model is administrator, member, and read-only collaborator. Administrators manage workspace and integrations; members can review and approve but cannot change security settings; read-only collaborators can inspect reports without approving transactions.
+
+Turn 09 — User
+For the launch announcement, use a calm and factual tone. The headline can be “Spend less time matching invoices.” The message should mention the launch date, the main benefit, supported regions, and the fact that uncertain matches still require human review.
+
+Turn 09 — Agent
+I’ll use the headline “Spend less time matching invoices.” The announcement should state the 14 March 2027 launch, the six supported regions, faster invoice matching, and the continued role of human review for uncertain records. I’ll keep the tone factual and avoid unsupported promises.
+
+Turn 10 — User
+Do not say that Atlas eliminates accounting controls, replaces an accounting system, or matches every invoice automatically. Do not mention the internal launch budget, the office renovation, or the company retreat in customer-facing copy.
+
+Turn 10 — Agent
+Understood. I’ll avoid claims that Atlas replaces accounting systems, eliminates controls, or automatically matches every invoice. I’ll also keep internal budget and office information out of customer-facing material.
+
+Turn 11 — User
+The pilot included twelve companies in professional services, wholesale distribution, and subscription software. Their most common positive feedback was that the explanation beside a suggested match was more useful than a yes-or-no recommendation. They also wanted an audit-history export.
+
+Turn 11 — Agent
+That pilot evidence supports emphasizing explainability rather than only automation. The launch story can say that customers see why a match was suggested. The audit-history export is also relevant as a workflow feature, though we should not turn pilot feedback into a quantified performance claim.
+
+Turn 12 — User
+The audit export is CSV. Each row includes invoice identifier, payment identifier, decision, actor, timestamp, and previous decision when applicable. It is an audit aid and is not intended to replace the customer’s accounting system of record.
+
+Turn 12 — Agent
+I’ll describe the export as a CSV audit aid with invoice and payment identifiers, decision details, actor, timestamp, and an optional previous decision. I’ll preserve the qualification that it complements rather than replaces the accounting system of record.
+
+Turn 13 — User
+Security review is required before enabling a new bank connector. Connector credentials are stored by the integration service and must not appear in application logs. Support agents must never request passwords, one-time codes, full bank statements, or API secrets in chat.
+
+Turn 13 — Agent
+That is an important operational safeguard. New bank connectors require security review, credentials must stay out of logs, and support must not request passwords, one-time codes, full statements, or API secrets. I’ll treat any request to expose those details as unsafe.
+
+Turn 14 — User
+The privacy notice covers account, invoice, payment, and workspace activity data. It explains processing on behalf of the workspace customer, subprocessors, deletion requests, and the retention of some security logs after a workspace closes.
+
+Turn 14 — Agent
+The privacy summary should mention the categories of processed data, processing on behalf of the workspace customer, subprocessors, deletion requests, and limited security-log retention after closure. That belongs in the privacy or help-center material rather than the short launch headline.
+
+Turn 15 — User
+The launch webinar is 20 March at 16:00 UTC. It will demonstrate invoice import, suggested-match review, batch approval, correction of a low-confidence result, and audit-history download. The recording goes to the help center after captions are reviewed.
+
+Turn 15 — Agent
+The webinar is scheduled for 20 March at 16:00 UTC. Its sequence mirrors the product workflow: import, review, batch approval, correction of a low-confidence result, and audit export. The recording will be published after accessibility captions are reviewed.
+
+Turn 16 — User
+The roadmap includes purchase-order matching, configurable approval thresholds, additional bank connectors, and regional tax fields. These are planned ideas, not launch features, so do not present them as promises.
+
+Turn 16 — Agent
+I’ll keep roadmap items separate from current capabilities. Purchase-order matching, approval thresholds, extra bank connectors, and regional tax fields are planned ideas and should not appear as committed launch functionality.
+
+Turn 17 — User
+Please draft a short launch announcement now. It should be no more than three paragraphs, use the approved headline, and include the launch date, regions, faster invoice matching, explanations for suggestions, and human review for uncertain records.
+
+Turn 17 — Agent
+Spend less time matching invoices.
+
+Atlas Billing launches on 14 March 2027 for small businesses in the United Kingdom, Ireland, Germany, France, Spain, and the Netherlands. Atlas helps finance teams reconcile payments faster by identifying likely invoice matches and showing why each suggestion was made.
+
+High-confidence matches can be approved in batches, while uncertain records remain available for human review and correction. Atlas complements your accounting system and keeps approval controls in your team’s hands.
+
+Turn 18 — User
+The announcement is good, but add the support channel without making it longer than three paragraphs. Also make sure the support hours are in KST, not UTC.
+
+Turn 18 — Agent
+Spend less time matching invoices.
+
+Atlas Billing launches on 14 March 2027 for small businesses in the United Kingdom, Ireland, Germany, France, Spain, and the Netherlands. Atlas helps finance teams reconcile payments faster by identifying likely invoice matches and showing why each suggestion was made.
+
+High-confidence matches can be approved in batches, while uncertain records remain available for human review and correction. For help, contact us through in-app chat Monday through Friday, 09:00–17:00 KST. Atlas complements your accounting system and keeps approval controls in your team’s hands.
+
+Turn 19 — User
+Now answer this follow-up without repeating the whole announcement: What should a customer do if an invoice match has low confidence, and where should an urgent service incident be reported?
+
+Turn 19 — Agent
+The customer should review the explanation, correct or reject the low-confidence match individually, and preserve the resulting decision in the audit history. An urgent service incident should be reported through in-app chat so it can be attached to the incident record.
+
+Turn 20 — User
+What facts from the earlier conversation should we preserve if the context budget is very small?
+
+Turn 20 — Agent
+Preserve the launch date of 14 March 2027, the six launch regions, faster invoice matching as the main benefit, explanations and confidence scores for suggestions, human review for uncertain matches, support through in-app chat from 09:00–17:00 KST Monday through Friday, and the rule that Atlas complements rather than replaces an accounting system. These facts are the most likely to affect future answers.
+
+Turn 21 — User
+Create a compact internal handoff for another agent. Include the project name, launch date, product benefit, support channel, safety restriction, and the wording we must avoid.
+
+Turn 21 — Agent
+Project: Atlas Billing.
+Launch: 14 March 2027 in the United Kingdom, Ireland, Germany, France, Spain, and the Netherlands.
+Benefit: Faster invoice matching with confidence scores and explanations.
+Support: In-app chat, Monday–Friday, 09:00–17:00 KST; urgent incidents go there.
+Safety: Never request or expose passwords, one-time codes, full bank statements, or API secrets in support chat; connector credentials must not enter logs.
+Avoid: “Replaces your accounting system,” “eliminates accounting controls,” “matches every invoice automatically,” and any claim that roadmap features are already available.
+
+Turn 22 — User
+For the final memory check, tell me which date belongs to the public launch and which date belongs to the webinar. Also state whether the bank feed is mandatory.
+
+Turn 22 — Agent
+The public launch is 14 March 2027. The launch webinar is 20 March at 16:00 UTC. A bank feed is optional because customers can use imported CSV or XLSX files instead.
+
+End of demo conversation.
