@@ -1,6 +1,6 @@
 # Post review agents
 
-Generate posts using Gemini, Claude, Ollama or an OpenAI-compatible model, then optionally review them with Security, Behavior and Facts. You can also review an existing draft without a model.
+Generate posts using Hugging Face, Gemini, Claude or an OpenAI-compatible model, then optionally review them with Security, Behavior and Facts. You can also review an existing draft without a model.
 
 ## Quick start
 
@@ -9,7 +9,7 @@ Generate posts using Gemini, Claude, Ollama or an OpenAI-compatible model, then 
 | [Docker Compose](#docker-compose) | `docker compose up -d --build` | [Dashboard on 8766](http://127.0.0.1:8766) |
 | [Native Python](#local-dashboard) | `python3 dashboard.py` | [Dashboard on 8765](http://127.0.0.1:8765) |
 
-The supplied Compose configuration expects Ollama on the host with `qwen3.5:latest`. Choose an installed model or configure an API provider. Turn on **Apply agent chain after generation** to include review. Leave it off for plain generation.
+The supplied Compose configuration connects to a local OpenAI-compatible server or a configured API provider. Choose an installed model or configure an API provider. Turn on **Apply agent chain after generation** to include review. Leave it off for plain generation.
 
 ## Review an existing draft
 
@@ -41,7 +41,7 @@ flowchart TD
         dashboard -->|"POST /optimize · port 8767 (internal only)"| optimizer
         optimizer -->|"Optimized prompt and token estimates"| dashboard
     end
-    dashboard <-->|"Prompt and draft"| model["LLM provider<br/>Host Ollama or remote API"]
+    dashboard <-->|"Prompt and draft"| model["LLM provider<br/>Local compatible server or remote API"]
     dashboard <-->|"/data"| loadout[("loadout volume")]
 ```
 
@@ -55,15 +55,16 @@ docker compose logs -f dashboard optimizer
 
 Compose starts two services. `dashboard` handles generation and post-review, owns the loadout volume and receives model credentials. `optimizer` runs context selection and conversation memory without credentials or a volume. Its port 8767 is not published to the host. When optimization is enabled, the dashboard sends the prompt, context, history, system instructions and optimizer options to `POST /optimize` over the Compose network. If the service goes down, enabled requests fail before generation; turn optimization off to bypass it. Native Python uses the in-process optimizer unless `OPTIMIZER_URL` is set.
 
-Open [the container dashboard](http://127.0.0.1:8766). Docker Desktop on Windows with WSL can use `docker.exe compose` for the same commands. Leave Ollama running on the host. The container uses the Local Ollama option, including when Ollama runs on Windows. It does not install a model, duplicate weights or require GPU passthrough.
+Open [the container dashboard](http://127.0.0.1:8766). Docker Desktop on Windows with WSL can use `docker.exe compose` for the same commands. The container does not install model weights or require GPU passthrough.
 
 | Variable | Purpose |
 |---|---|
 | DASHBOARD_PORT | Port on localhost and in the container. Defaults to 8766 so native Python can use 8765. |
-| LLM_PROVIDER | Initial selection of ollama, local, api, gemini or claude |
+| LLM_PROVIDER | Initial selection of local, huggingface, api, gemini or claude |
 | LLM_MODEL | Initial model ID. Use a model available from the selected provider. |
-| OLLAMA_URL | Native Ollama root URL. Docker Desktop resolves host.docker.internal to the host. |
 | LOCAL_BASE_URL | HTTP base URL for a local compatible server, including /v1 |
+| HF_BASE_URL | Hugging Face router base URL, including /v1 |
+| HF_TOKEN | Hugging Face access token for the configured router |
 | API_BASE_URL | HTTPS base URL for the cloud provider, including /v1 |
 | API_KEY | Optional server key for the configured API base only. A manually entered key takes precedence. |
 | GEMINI_BASE_URL | Gemini API root including /v1beta |
@@ -96,23 +97,25 @@ Choose a model source and verify its endpoint. For cloud providers enter a sessi
 |---|---|---|
 | [Google Gemini](https://ai.google.dev/api/generate-content) | https://generativelanguage.googleapis.com/v1beta | GEMINI_API_KEY |
 | [Anthropic Claude](https://platform.claude.com/docs/en/api/messages/create) | https://api.anthropic.com/v1 | ANTHROPIC_API_KEY |
+| Hugging Face Inference Providers | https://router.huggingface.co/v1 | HF_TOKEN |
 | OpenAI-compatible API | https://api.openai.com/v1 | API_KEY |
 | Local OpenAI-compatible | http://127.0.0.1:1234/v1 | None |
-| Ollama | http://127.0.0.1:11434 | None |
 
-Use a base URL without a model name or operation suffix. Each endpoint must implement the selected provider’s protocol. The Windows Ollama bridge has a fixed address. Compose uses host.docker.internal for local services. Other local addresses must be HTTP loopback or the exact configured local endpoint. Session keys clear when the source or endpoint changes. Server keys apply only to the matching provider and configured base. **Save loadout** excludes provider settings. To change startup defaults edit .env, including LLM_PROVIDER and a matching LLM_MODEL. Clear LLM_MODEL to select from the model list.
-
-- Local Ollama uses port 11434. Start Ollama first. If Python runs under WSL and Ollama runs on Windows, select Windows Ollama. This option uses Windows curl to reach Windows localhost.
+Use a base URL without a model name or operation suffix. Each endpoint must implement the selected provider’s protocol. Local addresses must be HTTP loopback or the exact configured local endpoint. Session keys clear when the source or endpoint changes. Server keys apply only to the matching provider and configured base. **Save loadout** excludes provider settings. To change startup defaults edit .env, including LLM_PROVIDER and a matching LLM_MODEL. Clear LLM_MODEL to select from the model list.
 - Local OpenAI-compatible servers use a loopback HTTP base URL including the API prefix, for example `http://127.0.0.1:1234/v1`.
 - API mode uses an HTTPS OpenAI-compatible base URL and a bearer key. Verify the host before loading models or generating. Both actions send the key to that host. Generation sends your prompt and any active Behavior instructions and may incur charges. The dashboard does not save the key, prompt or generated text to the loadout. Post-generation security checks cannot protect prompts sent to a provider.
+- Hugging Face mode uses the OpenAI-compatible Inference Providers router. Enter a Hugging Face token and a model ID available through the router. Requests leave the local machine and may incur provider charges.
 
 Generation alone is the default. Turn on **Apply agent chain after generation** to validate the current links, apply the enabled Behavior profile as system instructions, generate once and review the resulting text. Timings separate model response time from review time. Edit the draft and click **Run review** to check it again without another model call.
 
-A local Windows Ollama test with qwen3.5:latest generated a short picnic invitation in 21.78 seconds on the first call and 705 ms on a subsequent similar prompt. Review added 2.71 ms and 2.51 ms respectively. These individual examples include model request time and are separate from the replay benchmark.
 
 ### Optimize context before generation
 
-Turn on **Optimize context before generation** independently of review. Paste blank-line-separated notes and pin important paragraphs with a leading `! `. Choose an estimated input budget and click **Preview model input** to inspect the user message before generation. The dashboard shows estimated tokens before and after, changed paragraph numbers and preprocessing time. Save loadout stores preferences without saving note text.
+Turn on **Optimize context before generation** independently of review. Paste blank-line-separated notes and pin important paragraphs with a leading `! `. Choose an estimated input budget and click **Preview model input** to inspect the user message before generation. The **Context Optimizer** summary shows estimated tokens before and after, tokens saved, percentage reduction, changed paragraph numbers and preprocessing time. Save loadout stores preferences without saving note text.
+
+The dashboard is split into three pages: **Generate** for model requests and generation-time context settings, **Context Optimizer** for file-based optimization tests without an LLM call, and **Review & Agents** for draft review and agent-chain editing. Use **Test Context Optimizer** to load a local `.txt` or Markdown file and run optimization without generating a response or contacting an LLM. Enter the test instruction, run the test, and inspect the optimized text and token savings. The repository includes a token-heavy example at [tests/context_optimizer_demo.txt](tests/context_optimizer_demo.txt).
+
+For conversation-memory testing, use [tests/conversation_memory_demo.txt](tests/conversation_memory_demo.txt). It contains 22 labeled User/Agent turns with facts introduced early and referenced in later follow-ups.
 
 The [context optimizer](preprocessing/context_optimizer/README.md) uses keyword overlap, duplicate removal and optional sentence extraction. It keeps the request and pinned notes intact. If those or the system instructions exceed the estimated budget, generation stops. With optimization off, reference notes are ignored.
 
