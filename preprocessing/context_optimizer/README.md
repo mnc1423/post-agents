@@ -18,7 +18,7 @@ Pass the returned prompt as the user message and the original system string sepa
 
 ## Dashboard
 
-Enable **Optimize context before generation**. Enter reference notes separated by blank lines. Prefix an essential note with `! ` to pin it. Preview shows the exact user message and changes by original paragraph number. Estimates include active Behavior instructions. The preview runs on the dashboard server without contacting a model.
+Enable **Optimize context before generation**. Enter reference notes separated by blank lines. Prefix an essential note with `! ` to pin it. Preview shows the exact user message and changes by original paragraph number, plus estimated tokens before/after and the absolute and percentage savings. Estimates include active Behavior instructions. The preview runs on the dashboard server without contacting a model.
 
 | Setting | Default | Effect |
 |---|---|---|
