@@ -29,7 +29,7 @@ def load():
                 agents[n]["loading_order"], n)
     return dict(optimizer=optimizer_settings(settings.get("optimizer")), defaults=dict(provider=os.getenv("LLM_PROVIDER"), model=os.getenv("LLM_MODEL",""),
                               bases=llm.BASES, keys={p:bool(os.getenv(k)) for p,k in llm.KEYS.items()}),
-                windows=llm.WIN_CURL.exists(), links=settings.get("links"), positions=settings.get("positions", {}),
+                links=settings.get("links"), positions=settings.get("positions", {}),
                 mode=settings.get("mode", "sequential"), order=sorted(agents, key=rank),
                 agents=agents, configs={n: read(ROOT/n/"config.json") for n in agents},
                 draft=(BASE/"draft.txt").read_text())
