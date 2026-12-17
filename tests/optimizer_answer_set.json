@@ -1,0 +1,23 @@
+[
+  {
+    "name": "picnic logistics",
+    "prompt": "Write a one-sentence invitation for the neighborhood picnic.",
+    "context": "The neighborhood picnic is on Saturday at noon in Riverside Park.\n\nBring a blanket and a snack to share.\n\nThe committee meets on Tuesday to discuss next year's budget.\n\nThe old flyer used a blue border and a serif font.",
+    "budget": 48,
+    "answer": "Join us for a neighborhood picnic on Saturday at noon in Riverside Park."
+  },
+  {
+    "name": "product launch",
+    "prompt": "Summarize the launch date and the product's main benefit in one sentence.",
+    "context": "Atlas launches on 14 March. Its main benefit is faster invoice matching for small businesses.\n\nThe launch team has a blue logo.\n\nThe office kitchen will be renovated in April.\n\nCustomer interviews begin next week.",
+    "budget": 49,
+    "answer": "Atlas launches on 14 March and provides faster invoice matching for small businesses."
+  },
+  {
+    "name": "support hours",
+    "prompt": "Tell the customer when support is available and which channel to use.",
+    "context": "Support is available Monday through Friday, 09:00–17:00 KST, through the in-app chat.\n\nThe service status page uses green for operational systems.\n\nInvoices are issued on the first business day of each month.\n\nThe support team has eight members.",
+    "budget": 46,
+    "answer": "Support is available Monday through Friday from 09:00–17:00 KST via in-app chat."
+  }
+]
