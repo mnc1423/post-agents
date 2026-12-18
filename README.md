@@ -282,3 +282,27 @@ report = review("Any questions?", only=["style"],
 ```
 
 To add a trusted agent, copy a folder to a new Python identifier under agents/. Set display_name, enabled, loading_order and blocking in its manifest. Implement run(post, evidence, settings) to yield dictionaries. Set informational to true for results that need no action. Blocking agents run first, then other agents, each group following settings.json and then loading_order. A hold skips remaining agents unless run_on_hold is true. Only enable this for checks that never quote or transmit the draft. Skipped results are null.
+
+## Conversation memory comparison
+
+Run `python3 memory_dashboard.py` and open [Memory lab](http://127.0.0.1:8768).
+Preview the bundled Atlas Billing transcript or load a UTF-8 text file with
+alternating `Turn 01 — User` and `Turn 01 — Agent` headings on separate lines.
+Choose the last turn to include and enter a question. The original uses all
+pairs through that turn. The optimized version uses the selected memory settings.
+Choose **No memory** to compare against the question alone.
+
+**Compare answers** sends the two displayed prompts sequentially to the same
+local model (default `http://127.0.0.1:1234/v1`, configurable via `LOCAL_BASE_URL`).
+The answers never enter the history. Token counts are estimates. If the full
+prompt exceeds the model context, lower the turn cutoff. This dashboard runs
+independently of the editor and does not change its settings.
+
+In **Optimized context**, edit the text directly or enter preservation instructions
+and click **Generate new context**. Generation sends the full selected transcript
+and question to the selected local model, so even a small output budget requires
+room for the original input. Review generated notes for mistakes. The budget
+for generated and edited text is advisory. Compare answers sends the selected
+version with the same question appended. Switch back to **Automatic** to
+restore the rule-based result. Versions live in the page until you reload,
+replace the transcript or change the question, turn cutoff or memory settings.
