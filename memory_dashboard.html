@@ -23,10 +23,16 @@ pre,.answer{white-space:pre-wrap;overflow-wrap:anywhere}pre{font:14px/1.6 system
 #generate{background:#00695c;color:white}#variant{margin:0}#generate:disabled{cursor:default}
 #status{margin-top:10px}#expected{margin-top:8px}#expected div{padding-top:6px}
 @media(max-width:720px){.grid{grid-template-columns:1fr}section,article{padding:13px}nav strong{width:100%}#preset{margin:4px 0}textarea{min-width:100%}}
+.batch,#report{margin-top:14px}.batch small{flex:1;min-width:200px}#all{background:#00695c;color:white}
+#report .row{margin:10px 0}progress{accent-color:#008371}#rows details{border-top:1px solid #d8e0eb;padding:14px 0}
+#rows summary{font-size:15px}#rows p{margin:6px 0;font-size:14px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}
+.pair>div{padding:12px;background:#f4f6fb;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.pair>div+div{background:#eff9f6}
 </style>
 <header><nav><strong>POST AGENTS &nbsp; / &nbsp; <span>Memory lab</span></strong>Local model<select aria-label="Local model" id="model"></select><button id="refresh">Refresh</button></nav></header>
 <main><h1>Conversation memory</h1><p>Ask the same question with the full history and a smaller selection. Each test starts from the same transcript.</p>
-<section><div class="row"><span id="source"></span><button id="demo">Reset demo</button><button id="upload">Open transcript</button><input hidden style="display:none" type="file" id="file" accept=".txt"></div>
+<section><div class="row"><span id="source"></span><select id="dataset" aria-label="Conversation demo"><option value="harbor">Harbor Lights · 52 turns</option><option value="demo">Atlas Billing · 22 turns</option></select><button id="demo">Reload demo</button><button id="upload">Open transcript</button><input hidden style="display:none" type="file" id="file" accept=".txt"></div>
 <div class="row controls">
 <label>Through turn<input id="turn" type="number" min="1"></label>
 <label>Memory strategy<select id="mode"><option value="both">Summary + window</option><option value="window">Sliding window</option><option value="dict">Dictionary summary</option><option value="none">No memory</option></select></label>
@@ -37,12 +43,16 @@ pre,.answer{white-space:pre-wrap;overflow-wrap:anywhere}pre{font:14px/1.6 system
 <label for="question">Follow-up question</label><select id="preset" aria-label="Question presets"></select>
 <div class="row"><textarea id="question" rows="2"></textarea><button id="run" disabled>Compare answers →</button></div>
 <details id="expected"><summary>Check expected answer</summary><div id="key"></div></details>
-<div role="status" id="status"></div></section>
+<div role="status" id="status"></div>
+<div class="row batch"><button id="all" disabled>Run all questions</button><small id="scope"></small></div></section>
+<section hidden id="report"><h2>Batch results</h2><small id="reportName"></small>
+<div class="row"><progress id="meter"></progress><strong role="status" id="progress"></strong><button id="stop" hidden>Stop</button></div>
+<div id="rows"></div></section>
 <div class="grid" id="results"></div>
 <p>Token estimates use four UTF-8 bytes per token. The dictionary keeps explicit user fields such as “City: Seoul”. It can be empty for prose. Answer times include local inference and may benefit from caching.</p></main>
 <script>
 const $=id=>document.getElementById(id)
-const tests=[
+const atlasTests=[
  ['Pilot size','How many companies participated in the pilot, and in which industries?',11,'Twelve companies in professional services, wholesale distribution and subscription software.'],
  ['Launch vs. webinar','When are the public launch and the webinar? Is a bank feed mandatory?',15,'Launch on 14 March 2027. Webinar on 20 March at 16:00 UTC. The bank feed is optional.'],
  ['Audience','Who is our primary audience and what size companies do they work for?',3,'Finance managers at companies with 5–50 employees.'],
@@ -50,6 +60,21 @@ const tests=[
  ['Customer support','Where should urgent incidents go, and what are the support hours?',5,'In-app chat, Monday to Friday, 09:00–17:00 KST.'],
  ['Security','What should support agents never ask for in chat?',13,'Passwords, one-time codes, full bank statements or API secrets.']
 ]
+const harborTests=[
+ ['Event','Who runs the festival, and on what date does it take place?',2,'The town library runs Harbor Lights on 18 September 2027.'],
+ ['Theme','Which theme won the poll, by how many votes and against which alternative?',5,'Letters Home beat Night Trains by seven votes.'],
+ ['Rights','Who signs screening agreements? Can volunteers sign?',7,'Imani Cole signs. Volunteers may send reminders only.'],
+ ['Booking','When can subscribers book, and when do public sales begin?',14,'Subscribers on 1 August at 10 am. Public on 3 August at 10 am.'],
+ ['Venue change','What is the confirmed venue and why was the original venue dropped?',16,'Beacon Hall replaced Pier Warehouse because of flood repairs.'],
+ ['Capacity','What is the current audience limit, and how many seats can be sold after complimentary tickets?',17,'150 total, 15 complimentary, 135 available for sale.'],
+ ['Program','How many minutes do the three films take, and where is the single interval?',27,'84 minutes of films. A 10-minute interval follows Paper Boats, before North Window.'],
+ ['Print order','How many posters did we order including spares, and who gets the invoice?',40,'35 posters. The library receives the invoice.'],
+ ['Postcards','Which details can appear on displayed postcards, and what happens to unclaimed ones?',45,'First names only. Shred unclaimed cards the next morning.'],
+ ['Access change','Which step-free entrance should guests use now, and from which street?',49,'North ramp from Market Street. The east courtyard is closed.'],
+ ['Rehearsal','What is the latest rehearsal date and time for the pianist?',50,'17 September at 11 am.'],
+ ['Closing','Where does lost property go, and when and where is the team debrief?',52,'Library reception for lost property. Debrief on 21 September at 9 am in the reading room.']
+]
+let tests=[]
 const sides=['original','optimized']
 for(const side of sides){
  const name=side==='original'?'Original':'Optimized'
@@ -77,11 +102,16 @@ $('optimizedText').parentElement.open=false
 let versions=[]
 function ready(){
  const disabled=busy||!preview||!$('model').value
+ $('all').disabled=disabled||!tests.length
+ $('all').textContent=tests.length?'Run all '+tests.length+' questions':'Run all questions'
  $('run').disabled=disabled
  $('generate').disabled=disabled
  $('editor').disabled=$('variant').disabled=busy||!preview
 }
 function applyContext(){
+ $('scope').textContent=!tests.length?'Batch testing uses built-in demo questions.':$('variant').selectedIndex>0?
+  'Each question uses this fixed version. Notes generated for one question may omit other facts.':
+  'Each question uses the same history cutoff and automatic memory settings.'
  const text=$('editor').value.trimEnd()
  preview.optimized=(text?text+'\n\n':'')+preview.question
  const size=Math.ceil(new TextEncoder().encode(preview.optimized).length/4)
@@ -170,9 +200,7 @@ function update(){
  $('status').textContent='Preparing prompts…'
  timer=setTimeout(async()=>{
   try{
-   const data=await api('preview',{history:historyPairs.slice(0,count),prompt,settings:{budget,
-    sliding_window:{enabled:windowOn,max_tokens:budget,max_messages:windowOn?2*Number($('recent').value):2},
-    dictionary_summary:{enabled:dictOn,max_tokens:dictOn?Number($('limit').value):1}}})
+   const data=await previewFor(prompt)
    if(ticket!==revision)return
    preview={...data,question:prompt}
    $('originalText').textContent=data.original
@@ -189,15 +217,28 @@ function choose(){
  $('question').value=t?t[1]:''
  $('expected').open=false;update()
 }
-function load(pairs,name,demo){
+function load(pairs,name,questions){
+ tests=questions||[]
+ $('report').hidden=true
+ $('scope').textContent=''
+
  historyPairs=pairs;$('source').textContent=name+' · '+pairs.length+' turns'
  $('turn').max=$('turn').value=pairs.length
  $('preset').replaceChildren()
- if(demo)tests.forEach((t,i)=>$('preset').add(new Option(t[0],i)))
+ tests.forEach((t,i)=>$('preset').add(new Option(t[0],i)))
  $('preset').add(new Option('Custom question','custom'))
  choose()
 }
-async function demo(){try{load(await api('demo'),'Atlas Billing',true)}catch(e){$('status').textContent=e.message}}
+async function demo(){
+ const id=$('dataset').value
+ try{
+  const pairs=await api(id)
+  if(id!==$('dataset').value)return
+  if(id==='harbor')load(pairs,'Harbor Lights',harborTests)
+  else load(pairs,'Atlas Billing',atlasTests)
+ }catch(e){$('status').textContent=e.message}
+}
+$('dataset').onchange=demo
 async function models(){
  try{
   const list=await api('models')
@@ -205,6 +246,74 @@ async function models(){
   if(!list.length)throw Error()
  }catch{$('model').replaceChildren(new Option('No local model available',''))}
  clearAnswers();ready()
+}
+function previewFor(prompt){
+ const budget=Number($('budget').value)
+ const windowOn=['both','window'].includes($('mode').value),dictOn=['both','dict'].includes($('mode').value)
+ return api('preview',{history:historyPairs.slice(0,Number($('turn').value)),prompt,settings:{budget,
+  sliding_window:{enabled:windowOn,max_tokens:budget,max_messages:windowOn?2*Number($('recent').value):2},
+  dictionary_summary:{enabled:dictOn,max_tokens:dictOn?Number($('limit').value):1}}})
+}
+let stopping=false
+$('stop').onclick=()=>{
+ stopping=true
+ $('stop').disabled=true
+ $('progress').textContent='Stopping after the current request…'
+}
+function batchRow([name,question,turn,expected],index,count){
+ const block=document.createElement('details')
+ block.open=true
+ block.innerHTML='<summary></summary><p></p><div class="pair"><div><b>Original</b><div></div></div><div><b>Optimized</b><div></div></div></div>'
+ block.querySelector('summary').textContent=(index+1)+'. '+question
+ block.querySelector('p').textContent=count<turn?'Evidence incomplete at this cutoff. See turn '+turn+'.':'Expected by turn '+turn+' · '+expected
+ $('rows').append(block)
+ return block.querySelectorAll('.pair > div > div')
+}
+$('all').onclick=async()=>{
+ const model=$('model').value,count=Number($('turn').value)
+ const custom=$('variant').selectedIndex>0
+ const notes=$('editor').value.trimEnd()
+ const mode=$('mode').selectedOptions[0].textContent
+ const unlock=lockControls()
+ stopping=false
+ $('stop').hidden=false;$('stop').disabled=false
+ $('report').hidden=false;$('rows').replaceChildren()
+ $('reportName').textContent=[$('source').textContent,model,'Through turn '+count,
+  custom?$('variant').value+' (fixed notes)':mode+' · '+$('budget').value+' token budget'].join(' · ')
+ const total=tests.length*2
+ let done=0,failed=0
+ const progress=$('progress')
+ $('meter').max=total;$('meter').value=0
+ try{
+  for(const [i,test] of tests.entries()){
+   if(stopping)break
+   const cells=batchRow(test,i,count)
+   const question=test[1]
+   let prompts
+   try{
+    prompts=await previewFor(question)
+    if(custom)prompts.optimized=(notes?notes+'\n\n':'')+question
+   }catch(e){
+    for(const cell of cells)cell.textContent=e.message
+    failed+=2;done+=2;$('meter').value=done;continue
+   }
+   for(const [j,side] of sides.entries()){
+    if(stopping){cells[j].textContent='Skipped';continue}
+    progress.textContent='Question '+(i+1)+' of '+tests.length+' · '+test[0]+' · '+side
+    const cell=cells[j],prompt=prompts[side]
+    cell.textContent='Generating…'
+    try{
+     const result=await api('answer',{model,prompt})
+     cell.textContent=result.answer+'\n\n'+result.seconds+' s · ~'+Math.ceil(new TextEncoder().encode(prompt).length/4)+' input tokens'
+    }catch(e){cell.textContent='Request failed. '+e.message;failed++}
+    $('meter').value=++done
+   }
+  }
+ }finally{
+  progress.textContent=(stopping?'Stopped. ':'Finished. ')+(done-failed)+' of '+total+' answers received · '+failed+' errors'
+  $('stop').hidden=true
+  unlock()
+ }
 }
 $('run').onclick=async()=>{
  const model=$('model').value
