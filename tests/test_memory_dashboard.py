@@ -1,6 +1,6 @@
 import unittest
 
-from memory_dashboard import DEMO, compare, parse
+from memory_dashboard import DEMO, HARBOR, compare, parse
 
 
 class MemoryDashboardTests(unittest.TestCase):
@@ -11,6 +11,22 @@ class MemoryDashboardTests(unittest.TestCase):
         self.assertNotIn("End of demo", turns[-1]["assistant"])
         with self.assertRaises(ValueError):
             parse("Turn 01 — User\nHi\nTurn 02 — Agent\nHello")
+
+    def test_harbor_corrections_and_cutoff(self):
+        pairs = parse(HARBOR.read_text(encoding="utf8"))
+        self.assertEqual(len(pairs), 52)
+        settings = dict(dictionary_summary=dict(enabled=True))
+        data = dict(history=pairs[:14], prompt="Which venue?", settings=settings)
+        early = compare(data)
+        self.assertIn("Pier Warehouse", early["optimized"])
+        self.assertNotIn("Beacon Hall", early["original"])
+        data["history"] = pairs
+        final = compare(data)
+        self.assertIn("Beacon Hall", final["optimized"])
+        self.assertIn("North ramp", final["optimized"])
+        self.assertNotIn("East courtyard", final["optimized"])
+        self.assertNotIn("Pier Warehouse", final["optimized"])
+        self.assertIn("Pier Warehouse", final["original"])
 
     def test_same_question_separate_histories(self):
         turns = parse("Turn 1 - User\r\nCity: Seoul\r\nTurn 1 - Assistant\r\nOK\r\n"
