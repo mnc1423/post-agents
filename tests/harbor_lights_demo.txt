@@ -1,0 +1,332 @@
+HARBOR LIGHTS — FESTIVAL PLANNING
+
+Turn 01 — User
+Project: Harbor Lights
+We're planning a one-night film festival run by the town library.
+
+Turn 01 — Agent
+I'll keep the festival separate from the library's regular screenings.
+
+Turn 02 — User
+Festival date: 18 September 2027
+Which milestones should we track first?
+
+Turn 02 — Agent
+Let's settle the venue, rights and ticket release before announcing the program.
+
+Turn 03 — User
+Venue: Pier Warehouse
+We have a provisional booking while the owner checks availability.
+
+Turn 03 — Agent
+I'll keep the address off public materials until we have confirmation.
+
+Turn 04 — User
+Audience limit: 180
+That counts guests only. The crew has a separate list.
+
+Turn 04 — Agent
+I'll track ticket holders and working crew separately.
+
+Turn 05 — User
+The audience chose our theme in a poll. Letters Home beat Night Trains by seven votes.
+
+Turn 05 — Agent
+Letters Home will guide the selection of shorts and the poster artwork.
+
+Turn 06 — User
+Who should own screening permissions? Our volunteers can help with email.
+
+Turn 06 — Agent
+Give one person responsibility for the signed agreements so nothing gets lost.
+
+Turn 07 — User
+Rights lead: Imani Cole
+Volunteers may send reminders but cannot sign agreements.
+
+Turn 07 — Agent
+I'll route every signature request to Imani.
+
+Turn 08 — User
+The first film is a silent short called The Crossing. It runs for 14 minutes.
+
+Turn 08 — Agent
+I'll reserve fourteen minutes before any live introduction or discussion.
+
+Turn 09 — User
+We have a pianist for that one. Should the program list a recorded score?
+
+Turn 09 — Agent
+No. Credit the pianist for live accompaniment and leave the recording field empty.
+
+Turn 10 — User
+The pianist is Eli Tran. Rehearsal is on 16 September at noon, two days before the festival.
+
+Turn 10 — Agent
+I'll mark that as a rehearsal on the crew calendar.
+
+Turn 11 — User
+Ticket price: 8 pounds
+We want a single price across the program.
+
+Turn 11 — Agent
+One ticket covers the evening. I'll leave individual film prices out.
+
+Turn 12 — User
+Keep fifteen complimentary tickets for library volunteers. They count against the audience limit.
+
+Turn 12 — Agent
+I'll deduct the volunteer allocation before opening public sales.
+
+Turn 13 — User
+Can we offer early access to newsletter subscribers without reserving extra seats?
+
+Turn 13 — Agent
+Yes. Send them the booking link before publishing it on the website.
+
+Turn 14 — User
+Subscriber access: 1 August at 10 am
+Public sales: 3 August at 10 am
+
+Turn 14 — Agent
+Both releases will draw from the same inventory.
+
+Turn 15 — User
+The building owner just called. Flood repairs mean we cannot use the warehouse.
+
+Turn 15 — Agent
+I'll pause the venue announcement and flag the old booking as cancelled.
+
+Turn 16 — User
+Venue: Beacon Hall
+The council confirmed the new booking in writing this morning.
+
+Turn 16 — Agent
+I'll update the directions, ticket page and volunteer briefing together.
+
+Turn 17 — User
+Audience limit: 150
+The volunteer allocation stays the same. What's left for sale?
+
+Turn 17 — Agent
+There are 135 paid seats after the fifteen complimentary tickets.
+
+Turn 18 — User
+We should put a printed route map in the welcome email. Which entrance is accessible?
+
+Turn 18 — Agent
+I need the hall's access notes before I can label an entrance.
+
+Turn 19 — User
+Accessible entrance: East courtyard
+The front steps lead to a different door.
+
+Turn 19 — Agent
+I'll draw the route through the courtyard and mark the steps separately.
+
+Turn 20 — User
+Keep the first two rows free for anyone who needs better sightlines. These aren't extra seats.
+
+Turn 20 — Agent
+I'll hold those rows within the existing audience allocation.
+
+Turn 21 — User
+Our second film is Paper Boats, a 28-minute documentary in Portuguese.
+
+Turn 21 — Agent
+I'll add its language and running time to the program draft.
+
+Turn 22 — User
+The distributor supplied English subtitles, but the file is missing sound descriptions.
+
+Turn 22 — Agent
+We should request a caption track before describing it as fully captioned.
+
+Turn 23 — User
+We received the corrected track today. Please ask Mara to test it against the screening copy.
+
+Turn 23 — Agent
+Mara should check dialogue timing and sound descriptions on the actual projector.
+
+Turn 24 — User
+Projection test: 12 September at 3 pm
+Who needs to attend?
+
+Turn 24 — Agent
+Invite Mara, the projectionist and someone who can approve accessibility changes.
+
+Turn 25 — User
+The final film is North Window. It's 42 minutes long, including the credits.
+
+Turn 25 — Agent
+I'll keep the full runtime in the schedule so the credits play uninterrupted.
+
+Turn 26 — User
+How long is the film program before breaks or introductions?
+
+Turn 26 — Agent
+The three films total 84 minutes, including credits.
+
+Turn 27 — User
+Allow a ten-minute break after the documentary. No break after the first short.
+
+Turn 27 — Agent
+I'll place the only interval between Paper Boats and North Window.
+
+Turn 28 — User
+Doors: 6 pm
+First screening: 6:30 pm
+Use local time throughout.
+
+Turn 28 — Agent
+The audience will have thirty minutes to find seats before the first film.
+
+Turn 29 — User
+The library director wants to introduce the evening at 6:25. Can we fit that?
+
+Turn 29 — Agent
+Yes, provided the introduction finishes within five minutes.
+
+Turn 30 — User
+We need a backup if the guest director misses her train. Any suggestions?
+
+Turn 30 — Agent
+Record a short introduction ahead of time and test it with the other media.
+
+Turn 31 — User
+The guest sent a four-minute video. Use it only if she misses the live discussion.
+
+Turn 31 — Agent
+I'll label the video as a fallback and exclude it from the normal running order.
+
+Turn 32 — User
+Discussion host: Noor Patel
+The discussion follows the last film and lasts twenty minutes.
+
+Turn 32 — Agent
+I'll give Noor a time card and leave space for audience questions.
+
+Turn 33 — User
+The coffee cart is asking where to park. It needs power but cannot block the courtyard.
+
+Turn 33 — Agent
+Check the loading bay for an outlet and keep the access route clear.
+
+Turn 34 — User
+The loading bay has power. The cart will serve tea and coffee there until the interval ends.
+
+Turn 34 — Agent
+I'll mark the bay on the map and give the vendor the closing cue.
+
+Turn 35 — User
+A local bakery offered eighty oat biscuits. Can we call them allergen free?
+
+Turn 35 — Agent
+Only publish information confirmed by the bakery. Ask for the ingredient list.
+
+Turn 36 — User
+They contain wheat and may contain nuts. Put that information beside the tray.
+
+Turn 36 — Agent
+I'll print the bakery's wording and avoid broader claims.
+
+Turn 37 — User
+Poster color: deep blue
+Use cream type and a small envelope illustration.
+
+Turn 37 — Agent
+The envelope can echo the festival theme without revealing a film ending.
+
+Turn 38 — User
+The print shop needs final artwork by 20 August. How many posters should we order?
+
+Turn 38 — Agent
+Let's count display locations before choosing a print run.
+
+Turn 39 — User
+We have twelve branches and six cafes. Two posters for each branch and one per cafe.
+
+Turn 39 — Agent
+That works out to thirty posters before spares.
+
+Turn 40 — User
+Add five spares. Send the invoice to the library rather than the council.
+
+Turn 40 — Agent
+I'll order thirty-five copies and use the library's billing details.
+
+Turn 41 — User
+The local radio host wants to announce a prize draw. Did we agree to one?
+
+Turn 41 — Agent
+No prize draw appears in the plan. I'll ask the host to omit it.
+
+Turn 42 — User
+Instead, invite listeners to send a postcard about their first cinema visit.
+
+Turn 42 — Agent
+I'll frame it as a voluntary contribution to the foyer display.
+
+Turn 43 — User
+Use first names only on the display. Don't publish return addresses or email addresses.
+
+Turn 43 — Agent
+I'll ask volunteers to cover identifying details before putting cards on the board.
+
+Turn 44 — User
+What's our plan for postcards after the screening?
+
+Turn 44 — Agent
+We haven't agreed on retention yet. We could offer collection before closing.
+
+Turn 45 — User
+Let visitors collect them at the desk. Shred unclaimed cards the next morning.
+
+Turn 45 — Agent
+I'll add collection and disposal to the closing checklist.
+
+Turn 46 — User
+The projectionist wants a second copy of the program on a drive. Who can bring it?
+
+Turn 46 — Agent
+Mara already has the tested files. Ask her to prepare the backup.
+
+Turn 47 — User
+Mara confirmed. The backup drive will be in the green case beside the projector.
+
+Turn 47 — Agent
+I'll add that location to the projection booth checklist.
+
+Turn 48 — User
+A plumbing repair has closed the east courtyard. We need to change the access map.
+
+Turn 48 — Agent
+I'll remove the old route while we confirm an alternative with the hall.
+
+Turn 49 — User
+Accessible entrance: North ramp
+The hall confirmed step-free access from Market Street.
+
+Turn 49 — Agent
+I'll update the map and ask the door team to redirect guests from the old route.
+
+Turn 50 — User
+The pianist has a new rehearsal slot. Move it to 17 September at 11 am.
+
+Turn 50 — Agent
+I'll replace the original rehearsal appointment and leave the festival date alone.
+
+Turn 51 — User
+Lost property: Library reception
+Volunteers should take found items there after closing.
+
+Turn 51 — Agent
+I'll add the handover point to the end-of-night briefing.
+
+Turn 52 — User
+One final change. The debrief is on 21 September at 9 am in the reading room.
+
+Turn 52 — Agent
+I'll schedule the team review there and bring the attendance figures.
+
+End of demo conversation.
