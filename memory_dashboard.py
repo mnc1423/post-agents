@@ -1,0 +1,86 @@
+"""Standalone local A/B test for conversation memory."""
+import json
+import re
+from pathlib import Path
+from time import perf_counter
+from http.server import ThreadingHTTPServer
+
+import llm
+from dashboard import Handler
+from preprocessing.context_optimizer import optimize, settings
+from preprocessing.sliding_window.agent import render
+
+ROOT = Path(__file__).parent
+DEMO = ROOT / "tests/conversation_memory_demo.txt"
+
+
+def parse(text):
+    parts = re.split(r"(?im)^Turn +(\d+) +[—–-] +(User|Agent|Assistant)[ \t]*\n",
+                     text.replace("\r\n", "\n").split("End of demo conversation.")[0])[1:]
+    if not parts or len(parts) % 6 or len(parts) > 3000:
+        raise ValueError("Use 1–500 paired turns in the demo format.")
+    history = []
+    for i in range(0, len(parts), 6):
+        n, role, user, m, reply, answer = parts[i:i+6]
+        if (int(n) != int(m) or role.lower() != "user" or reply.lower() == "user"
+                or not user.strip() or not answer.strip()):
+            raise ValueError(f"Check the user and assistant pair at turn {n}.")
+        history.append(dict(user=user.strip(), assistant=answer.strip()))
+    return history
+
+
+def compare(data):
+    history = data["history"]
+    prompt = data["prompt"].strip()
+    cfg = settings(data["settings"])
+    cfg.pop("enabled")
+    if not isinstance(history, list) or not 1 <= len(history) <= 500 or any(
+        not isinstance(t, dict) or not all(isinstance(t.get(k), str) for k in ("user", "assistant"))
+        for t in history
+    ):
+        raise ValueError("Choose 1–500 complete turns.")
+    result = optimize(prompt, history=history, **cfg)
+    original = "Recent conversation:\n" + "\n\n".join(map(render, history)) + "\n\n" + prompt
+    before = (len(original.encode()) + 3) // 4
+    return dict(original=original, optimized=result["prompt"], before=before, after=result["after"],
+                retained=result["retained_turns"], facts=result["dictionary_entries"])
+
+
+class MemoryHandler(Handler):
+    def handle_request(self):
+        host = self.headers.get("Host")
+        if host not in {f"{h}:{self.server.server_port}" for h in ("localhost", "127.0.0.1")} or (
+                self.headers.get("Origin", "http://" + host) != "http://" + host):
+            return self.send_error(403)
+        try:
+            if self.command == "GET":
+                if self.path == "/":
+                    return self.respond((ROOT / "memory_dashboard.html").read_bytes())
+                if self.path == "/demo":
+                    return self.respond(parse(DEMO.read_text(encoding="utf8")))
+                if self.path == "/models":
+                    return self.respond(llm.models(dict(provider="local")))
+            elif self.headers.get("X-Editor") == "1":
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 1000000:
+                    return self.send_error(413)
+                data = json.loads(self.rfile.read(size))
+                if self.path == "/parse":
+                    return self.respond(parse(data["text"]))
+                if self.path == "/preview":
+                    return self.respond(compare(data))
+                if self.path == "/answer":
+                    start = perf_counter()
+                    answer = llm.complete(dict(provider="local", model=data["model"]), data["prompt"])
+                    return self.respond(dict(answer=answer, seconds=round(perf_counter()-start, 2)))
+            self.send_error(404)
+        except (TypeError, ValueError, KeyError, OSError, AttributeError) as exc:
+            self.respond(dict(error=str(exc)), 400)
+
+    do_GET = do_POST = handle_request
+
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 8768), MemoryHandler) as server:
+        print("Open http://127.0.0.1:8768", flush=True)
+        server.serve_forever()
