@@ -12,6 +12,7 @@ from preprocessing.sliding_window.agent import render
 
 ROOT = Path(__file__).parent
 DEMO = ROOT / "tests/conversation_memory_demo.txt"
+HARBOR = ROOT / "tests/harbor_lights_demo.txt"
 
 
 def parse(text):
@@ -56,6 +57,8 @@ class MemoryHandler(Handler):
             if self.command == "GET":
                 if self.path == "/":
                     return self.respond((ROOT / "memory_dashboard.html").read_bytes())
+                if self.path == "/harbor":
+                    return self.respond(parse(HARBOR.read_text(encoding="utf8")))
                 if self.path == "/demo":
                     return self.respond(parse(DEMO.read_text(encoding="utf8")))
                 if self.path == "/models":
