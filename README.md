@@ -306,3 +306,19 @@ for generated and edited text is advisory. Compare answers sends the selected
 version with the same question appended. Switch back to **Automatic** to
 restore the rule-based result. Versions live in the page until you reload,
 replace the transcript or change the question, turn cutoff or memory settings.
+
+### Running all follow-up questions
+
+Choose **Harbor Lights** (52 turns, 12 questions) or **Atlas Billing**
+(22 turns, 6 questions). Harbor Lights follows a film festival from planning
+through last-minute changes. For example, compare the venue before and after
+turn 16 to see whether the latest booking replaces the provisional one.
+
+Click **Run all questions** to compare both contexts for every preset.
+Automatic mode rebuilds the optimized prompt for each question using the
+current settings. Selecting edited or generated notes reuses those exact
+notes across questions. The expected answers stay out of the prompts.
+The dashboard shows the answers, reference facts, estimated input tokens
+and elapsed time for manual review. The completion count measures responses
+received, not accuracy. **Stop** finishes the current request and keeps
+completed rows. Starting another batch replaces the results.
