@@ -1,0 +1,9 @@
+name: post-agents-optimizer
+
+services:
+  optimizer:
+    extends:
+      file: compose.yaml
+      service: optimizer
+    ports:
+      - "127.0.0.1:${OPTIMIZER_PORT:-8767}:8767"
