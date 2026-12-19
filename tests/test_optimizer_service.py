@@ -7,6 +7,7 @@ from unittest.mock import patch
 from urllib.request import urlopen
 
 from dashboard import generate_post, load, prepare
+from memory_dashboard import compare
 from preprocessing.server import Handler
 
 
@@ -25,9 +26,15 @@ class OptimizerServiceTests(unittest.TestCase):
         chain = load()
         chain["optimizer"]["enabled"] = True
         data = dict(chain=chain, review=False, prompt="Lunch?", context="서울\n\n서울", llm={})
+        memory = dict(history=[dict(user="Hello", assistant="Hi")], prompt="Q",
+                      settings=dict(sliding_window=dict(enabled=True)))
         with patch.dict(os.environ, OPTIMIZER_URL=""):
             expected = prepare(data)[0]
+            expected_memory = compare(memory)
         with patch.dict(os.environ, OPTIMIZER_URL=url):
+            with patch("preprocessing.client.urlopen", wraps=urlopen) as request:
+                self.assertEqual(compare(memory), expected_memory)
+                request.assert_called_once()
             preview = prepare(data)[0]
             self.assertEqual(preview["prompt"], expected["prompt"])
             self.assertEqual(preview["changes"], expected["changes"])
