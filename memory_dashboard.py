@@ -7,7 +7,8 @@ from http.server import ThreadingHTTPServer
 
 import llm
 from dashboard import Handler
-from preprocessing.context_optimizer import optimize, settings
+from preprocessing.client import optimize
+from preprocessing.settings import settings
 from preprocessing.sliding_window.agent import render
 
 ROOT = Path(__file__).parent
@@ -40,7 +41,7 @@ def compare(data):
         for t in history
     ):
         raise ValueError("Choose 1–500 complete turns.")
-    result = optimize(prompt, history=history, **cfg)
+    result = optimize(prompt, "", history=history, **cfg)
     original = "Recent conversation:\n" + "\n\n".join(map(render, history)) + "\n\n" + prompt
     before = (len(original.encode()) + 3) // 4
     return dict(original=original, optimized=result["prompt"], before=before, after=result["after"],
