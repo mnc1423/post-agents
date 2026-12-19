@@ -76,6 +76,23 @@ Apply .env edits with `docker compose up -d`. Run `docker compose down` to stop 
 
 Keep private drafts and evidence out of the build directory. Docker copies draft.txt, evidence.json and agent configurations into the image. The API key in .env stays out of the image and dashboard state. Anyone with Docker administration access can inspect environment variables. Keep the dashboard bound to localhost on a trusted computer. On native Linux configure a host address reachable from the container or use a model service on the same Docker network.
 
+### Context Optimizer only
+
+Start just the optimizer in its own Compose project. It listens on localhost and
+shares the optimizer build and health check from `compose.yaml`.
+
+```sh
+docker compose -f compose.optimizer.yaml up -d --build --wait
+curl -fsS http://127.0.0.1:8767/health
+```
+
+To use it from a native dashboard, run `export OPTIMIZER_URL=http://127.0.0.1:8767`
+before starting `python3 dashboard.py` or `python3 memory_dashboard.py` in that shell.
+If port 8767 is busy, set `OPTIMIZER_PORT` before starting Compose and use that
+port in both URLs. Without `OPTIMIZER_URL`, native dashboards optimize locally.
+
+Stop only this project with `docker compose -f compose.optimizer.yaml down`.
+
 ### Standalone Docker
 
 ```sh
