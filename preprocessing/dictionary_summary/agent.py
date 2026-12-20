@@ -15,6 +15,8 @@ def select(history, *, max_bytes, recent=0):
                 facts.pop(key, None)
                 if index < len(history) - recent:
                     facts[key] = match[2].strip()
+    if max_bytes is None:
+        return json.dumps(facts, ensure_ascii=False) if facts else "", len(facts)
     chosen = {}
     remaining = max_bytes - 2
     for key, value in reversed(facts.items()):
