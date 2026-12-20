@@ -11,9 +11,12 @@ def settings(overrides=None):
         if not isinstance(custom, dict) or custom.keys() - defaults.keys():
             raise ValueError("Invalid memory settings")
         defaults.update(custom)
-        if type(defaults["enabled"]) is not bool or any(
-                type(v) is not int or v < 1 for k,v in defaults.items() if k != "enabled"):
-            raise ValueError("Memory limits must be positive integers")
+        for key, value in defaults.items():
+            if key in ("enabled", "keep_all"):
+                if type(value) is not bool:
+                    raise ValueError("Memory switches must be true or false.")
+            elif type(value) is not int or value < 1:
+                raise ValueError("Memory limits must be positive integers")
         config[name] = defaults
     if overrides is not None:
         if not isinstance(overrides, dict) or overrides.keys() - config.keys():
