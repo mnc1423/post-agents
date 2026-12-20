@@ -309,6 +309,16 @@ Choose the last turn to include and enter a question. The original uses all
 pairs through that turn. The optimized version uses the selected memory settings.
 Choose **No memory** to compare against the question alone.
 
+For **Dictionary summary** or **Summary + window**, change **Dictionary retention**
+from **Fit token budget** to **Keep all facts** to retain the latest value of
+every recognized user field, even beyond the summary and input budgets.
+Only explicit `key: value` or `key = value` lines qualify. Memory Lab disables
+unused controls and restores their values when you switch back. With **Keep
+all facts**, the input budget applies only when a recent window is enabled.
+**No memory** disables note generation and editing. Check prompt size before sending
+the prompt to a model. This setting applies to automatic comparisons and
+evaluation. Generated and edited notes remain separate versions.
+
 **Compare answers** sends the two displayed prompts sequentially to the same
 local model (default `http://127.0.0.1:1234/v1`, configurable via `LOCAL_BASE_URL`).
 The answers never enter the history. Token counts are estimates. If the full
@@ -324,6 +334,45 @@ version with the same question appended. Switch back to **Automatic** to
 restore the rule-based result. Versions live in the page until you reload,
 replace the transcript or change the question, turn cutoff or memory settings.
 
+### Building memory with a local model
+
+On **Compare**, select the model and one of these strategies.
+
+| Strategy | Output |
+|---|---|
+| LLM Dictionary Summary | One JSON object extracted from all selected turns in a single call |
+| Hierarchical Summary | Prose notes for consecutive chunks, then merged notes |
+| Hierarchical Dictionary Summary | JSON dictionaries for chunks and merges |
+
+Set the retention level, edit **Generation prompt** if needed, and choose
+**Build memory**. The model receives the extraction instructions at every
+level. Retention, dates and conflict handling are model instructions and can
+be imperfect. Invalid JSON or truncated responses stop the build. The output
+cap applies per call. **No output cap** uses the local server's defaults.
+The model's context window still applies to each call and to the final answer.
+
+**Verbatim recent turns** reserves the newest turns outside the summary and
+appends them once at the end. Clearing **Include assistant** removes assistant
+text from both the summaries' input and those recent turns. The original
+baseline always includes both speakers. With one level, chunk summaries stay
+separate. At higher depths, intermediate levels merge the specified number
+of summaries and the final level combines all remaining summaries. If the
+last merge exceeds the context window, increase the depth or shorten each
+summary. Open **Inspect summaries by level** for turn ranges and model output.
+
+**Evaluation** builds missing memory automatically. The page caches up to
+five completed builds by settings, model and cutoff. Switching transcripts
+or reloading clears the cache. **Question-aware** includes the question in
+the cache key and model instructions, so a batch can cost one full build per
+question. Edited notes stay fixed. Batch reports count new construction
+calls, time and estimated input/output tokens separately from answer time.
+An existing build costs zero new calls. The JSON report includes generation
+instructions and metrics. Review it before sharing.
+
+Run the optional browser test with `python3 -m tests.memory_browser` in an
+environment with Playwright and its Chromium browser installed. The test
+intercepts model requests and uses a synthetic conversation.
+
 ### Running all follow-up questions
 
 Choose **Harbor Lights** (52 turns, 12 questions) or **Atlas Billing**
@@ -331,11 +380,43 @@ Choose **Harbor Lights** (52 turns, 12 questions) or **Atlas Billing**
 through last-minute changes. For example, compare the venue before and after
 turn 16 to see whether the latest booking replaces the provisional one.
 
-Click **Run all questions** to compare both contexts for every preset.
+Open **Evaluation** and click **Run all questions** to compare both contexts for every preset.
 Automatic mode rebuilds the optimized prompt for each question using the
-current settings. Selecting edited or generated notes reuses those exact
-notes across questions. The expected answers stay out of the prompts.
-The dashboard shows the answers, reference facts, estimated input tokens
-and elapsed time for manual review. The completion count measures responses
-received, not accuracy. **Stop** finishes the current request and keeps
-completed rows. Starting another batch replaces the results.
+current settings. Edited or generated notes stay fixed across questions.
+Questions that require a later turn are skipped. Generated questions use
+the selected transcript through the cutoff and require that cutoff for reuse.
+
+### Batch accuracy in Memory Lab
+
+1. On **Compare**, select the transcript, cutoff, memory mode and local model.
+   Open [Evaluation](http://127.0.0.1:8768/#evaluate) from the header.
+   Switching pages keeps the selected context version and results in memory.
+   Reloading starts a new session with the default demo.
+2. Choose **Generate questions** for 1–20 new questions from the original
+   context. This replaces the current set. Review the JSON before testing.
+   A matching quote verifies that the text exists, but the model can still
+   infer an incorrect reference. Save and reload JSON to compare settings
+   on the same questions. Custom sets accept up to 100 entries such as
+   `[{"question":"Which city?","expected":"Seoul"}]`.
+3. **Run all questions** sends each prompt independently without reference
+   answers. Exact matches pass directly. The same model judges remaining
+   answers against the reference. Allow up to four model calls per question.
+   Generation and testing send original content to the local model.
+   Use a model with enough input space for the full source.
+4. Inspect individual answers, judge explanations, estimated prompt tokens
+   and answer latency. Accuracy excludes errors, skipped and unfinished
+   answers. Only pairs with two verdicts count toward preserved answers,
+   regressions, improvements or baseline failures. A regression means the
+   original passed and the optimized answer failed. Model variability can
+   affect these labels. **Stop** keeps partial results after the current
+   request. **Export results** saves a JSON report locally. Treat datasets
+   and reports as sensitive because they can include original excerpts.
+
+The **Evaluation results** dashboard updates after each question. Each accuracy
+bar uses that side's graded answers. Accuracy change in percentage points,
+estimated input token savings and mean answer times use only questions with
+two grades. A negative saving means the optimized prompt was larger.
+Select an outcome to filter question details without changing the totals.
+**Skipped** means the selected history ends too early. **Unscored** in the
+filter covers other incomplete pairs, including request failures.
+JSON exports include these calculations under `metrics`.
