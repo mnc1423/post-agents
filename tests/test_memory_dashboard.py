@@ -45,3 +45,27 @@ class MemoryDashboardTests(unittest.TestCase):
         self.assertEqual(both["facts"], 1)
         self.assertIn("Seoul", both["optimized"])
         self.assertTrue(both["optimized"].endswith(data["prompt"]))
+
+    def test_keep_all_dictionary_facts(self):
+        facts = dict(enabled=True, max_tokens=1)
+        data = dict(history=[
+            dict(user="City: Madrid\nProject: Atlas", assistant="Color: green"),
+            dict(user="City: Seoul", assistant="OK")],
+            prompt="Where?", settings=dict(budget=4, dictionary_summary=facts))
+        self.assertEqual(compare(data)["facts"], 0)
+        facts["keep_all"] = True
+        result = compare(data)
+        self.assertEqual(result["facts"], 2)
+        self.assertGreater(result["after"], 4)
+        self.assertIn("Seoul", result["optimized"])
+        self.assertIn("Atlas", result["optimized"])
+        self.assertNotIn("Madrid", result["optimized"])
+        self.assertNotIn("green", result["optimized"])
+        data["settings"].update(budget=64, sliding_window=dict(enabled=True, max_messages=2))
+        hybrid = compare(data)
+        self.assertEqual((hybrid["retained"], hybrid["facts"]), (1, 1))
+        self.assertEqual(hybrid["optimized"].count("Seoul"), 1)
+        self.assertNotIn("Madrid", hybrid["optimized"])
+        facts["keep_all"] = "false"
+        with self.assertRaises(ValueError):
+            compare(data)
