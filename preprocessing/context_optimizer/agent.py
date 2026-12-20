@@ -69,8 +69,10 @@ def optimize(prompt, context="", *, system="", budget=2048, deduplicate=True, su
                 memory = window_label + text + "\n\n"
                 remaining -= size(memory)
         if summary.get("enabled"):
-            text, entries = summarize_history(history, recent=turns,
-                max_bytes=min(summary["max_tokens"] * 4, remaining - size(dict_label) - 2))
+            # Keep the window bounded even when dictionary facts can exceed the budget.
+            limit = None if summary.get("keep_all") else min(
+                summary["max_tokens"] * 4, remaining - size(dict_label) - 2)
+            text, entries = summarize_history(history, recent=turns, max_bytes=limit)
             if text:
                 prefix = dict_label + text + "\n\n"
                 memory = prefix + memory
