@@ -1,0 +1,128 @@
+"""Optional UI smoke test. Run with python -m tests.memory_browser and Playwright Chromium."""
+import json
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, expect
+
+from memory_dashboard import compare
+
+HTML = Path(__file__).parents[1] / "memory_dashboard.html"
+history = [dict(user=f"City: {i}", assistant=f"Reply {i}") for i in range(1, 9)]
+calls = []
+
+
+def respond(route):
+    path = route.request.url.split("/")[-1]
+    data = route.request.post_data_json
+    if not path:
+        return route.fulfill(content_type="text/html", body=HTML.read_text())
+    if path == "models":
+        return route.fulfill(json=["test"])
+    if path == "harbor":
+        return route.fulfill(json=history)
+    if path == "preview":
+        return route.fulfill(json=compare(data))
+    if path == "answer":
+        calls.append(data)
+        return route.fulfill(json=dict(answer='{"city":"Seoul"}', seconds=0.1))
+    if path == "evaluate":
+        if data["action"] == "answer":
+            return route.fulfill(json=dict(answer="Seoul", seconds=0.1))
+        return route.fulfill(json=dict(correct=True, reason="Match"))
+    route.abort()
+
+
+def run(page):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", respond)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#run")).to_be_enabled()
+    page.select_option("#mode", "treeDict")
+    expect(page.locator("#originalText")).to_contain_text("City: 8")
+    expect(page.locator("#optimizedAnswer")).to_contain_text("Build memory")
+    page.fill("#chunkSize", "2")
+    page.fill("#tailCount", "1")
+    page.uncheck("#withAssistant")
+    page.click("#build")
+    expect(page.locator("#build")).to_have_text("Rebuild memory")
+    expect(page.locator("#optimizedText")).to_be_visible()
+    expect(page.locator("#optimizedText")).to_contain_text("Seoul")
+    assert len(calls) == 7
+    assert all("Reply" not in x["prompt"] and "City: 8" not in x["prompt"] for x in calls)
+    assert all(x["max_tokens"] == 512 for x in calls)
+    assert "City: 8" in page.input_value("#editor")
+    expect(page.locator("#nodes details")).to_have_count(7)
+    page.fill("#question", "Where?")
+    expect(page.locator("#buildStatus")).to_contain_text("Reused")
+    page.click("#evalLink")
+    page.click("#datasetPanel summary")
+    page.fill("#testSet", json.dumps([dict(question=q, expected="Seoul") for q in ("Where?", "Which city?")]))
+    page.click("#all")
+    expect(page.locator("#batchStatus")).to_contain_text("Finished")
+    expect(page.locator("#batchScore")).to_contain_text("2 reuses")
+    assert len(calls) == 7
+    page.click("#compareLink")
+    page.select_option("#mode", "extract")
+    page.check("#focused")
+    page.check("#uncapped")
+    page.click("#evalLink")
+    page.click("#all")
+    expect(page.locator("#batchScore")).to_contain_text("2 calls")
+    assert len(calls) == 9 and calls[-1]["max_tokens"] is None
+    assert "Which city?" in calls[-1]["prompt"]
+    page.click("#compareLink")
+    page.select_option("#mode", "tree")
+    page.fill("#levels", "1")
+    page.click("#build")
+    expect(page.locator("#buildStatus")).to_contain_text("4 calls")
+    assert len(calls) == 13 and "prose notes" in calls[-1]["prompt"]
+    page.select_option("#mode", "extract")
+    page.uncheck("#focused")
+    page.route("**/answer", lambda route: route.fulfill(status=400, json={"error": "Model truncated its response."}))
+    page.click("#build")
+    expect(page.locator("#optimizedAnswer")).to_contain_text("truncated")
+    expect(page.locator("#run")).to_be_disabled()
+    page.select_option("#mode", "none")
+    page.click("#evalLink")
+    questions = [dict(question=q, expected="Seoul") for q in ("A", "B", "C", "D", "E")]
+    questions.append(dict(question="Later", expected="Seoul", turn=9))
+    page.fill("#testSet", json.dumps(questions))
+
+    def mixed(route):
+        data = route.request.post_data_json
+        if data["action"] == "grade":
+            return route.fulfill(json=dict(correct=data["answer"] == "Seoul", reason="Test"))
+        prompt = data["prompt"]
+        original = prompt.startswith("Recent conversation:")
+        if not original and prompt == "E":
+            return route.fulfill(status=400, json={"error": "Test failure"})
+        right = prompt[-1] in ("AB" if original else "AC")
+        route.fulfill(json=dict(answer="Seoul" if right else "Paris", seconds=2 if original else 1))
+
+    page.route("**/evaluate", mixed)
+    page.click("#all")
+    expect(page.locator("#progressLabel")).to_have_text("6 / 6 processed")
+    expect(page.locator("#originalRate")).to_have_text("40.0%")
+    expect(page.locator("#optimizedRate")).to_have_text("50.0%")
+    expect(page.locator("#optimizedTotals")).to_have_text("2 correct · 2 wrong · 2 unscored")
+    expect(page.locator("#accuracyDelta")).to_have_text("0.0 pp")
+    expect(page.locator("#timeMeans")).to_have_text("2.00 → 1.00 s")
+    expect(page.locator("#pairCount")).to_have_text("4 scored pairs")
+    assert float(page.inner_text("#tokenDelta").strip("%")) > 0
+    for name in ("Preserved", "Regression", "Improvement", "Baseline failure", "Skipped", "Unscored"):
+        page.click(f'#outcomeFilters [data-group="{name}"]')
+        expect(page.locator("#batchRows details:visible")).to_have_count(1)
+        expect(page.locator("#batchRows details:visible summary")).to_contain_text(name)
+    page.click('#outcomeFilters [data-group="All"]')
+    expect(page.locator("#batchRows details:visible")).to_have_count(6)
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors, errors
+
+
+if __name__ == "__main__":
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        run(browser.new_page())
+        browser.close()
