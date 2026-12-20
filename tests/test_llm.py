@@ -104,3 +104,17 @@ class GenerationTests(unittest.TestCase):
         llm.models(dict(provider="local",base="http://127.0.0.1:12345",key="ignored"))
         connection.assert_called_once_with("127.0.0.1",12345,timeout=12)
         self.assertNotIn("Authorization",conn.request.call_args.args[-1])
+
+    @patch("llm.request")
+    def test_local_memory_output_limit(self, request):
+        request.return_value = {"choices": [{"message": {"content": "summary"}}]}
+        options = dict(provider="local", model="test", max_tokens=512)
+        llm.complete(options, "notes")
+        self.assertEqual(request.call_args.args[2]["max_tokens"], 512)
+        llm.complete(dict(options, max_tokens=None), "notes")
+        self.assertNotIn("max_tokens", request.call_args.args[2])
+        with self.assertRaises(ValueError):
+            llm.complete(dict(options, max_tokens=-1), "notes")
+        request.return_value["choices"][0]["finish_reason"] = "length"
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            llm.complete(options, "notes")
