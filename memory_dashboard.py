@@ -6,6 +6,7 @@ from time import perf_counter
 from http.server import ThreadingHTTPServer
 
 import llm
+from evaluation import evaluate
 from dashboard import Handler
 from preprocessing.client import optimize
 from preprocessing.settings import settings
@@ -71,11 +72,16 @@ class MemoryHandler(Handler):
                 data = json.loads(self.rfile.read(size))
                 if self.path == "/parse":
                     return self.respond(parse(data["text"]))
+                if self.path == "/evaluate":
+                    return self.respond(evaluate(data, dict(provider="local", model=data["llm"]["model"])))
                 if self.path == "/preview":
                     return self.respond(compare(data))
                 if self.path == "/answer":
                     start = perf_counter()
-                    answer = llm.complete(dict(provider="local", model=data["model"]), data["prompt"])
+                    options = dict(provider="local", model=data["model"])
+                    if "max_tokens" in data:
+                        options["max_tokens"] = data["max_tokens"]
+                    answer = llm.complete(options, data["prompt"])
                     return self.respond(dict(answer=answer, seconds=round(perf_counter()-start, 2)))
             self.send_error(404)
         except (TypeError, ValueError, KeyError, OSError, AttributeError) as exc:
