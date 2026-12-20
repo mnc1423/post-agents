@@ -95,9 +95,16 @@ def complete(options, prompt, system=""):
         messages = [{"role":"system", "content":system}] if system else []
         messages.append({"role":"user","content":prompt})
         payload = dict(model=model, messages=messages, stream=False)
+        if provider == "local" and options.get("max_tokens") is not None:
+            limit = options["max_tokens"]
+            if type(limit) is not int or limit < 1:
+                raise ValueError("Choose a positive output token limit.")
+            payload["max_tokens"] = limit
         choices = request(options, "/chat/completions", payload)["choices"]
         if not choices:
             raise ValueError("No completion returned.")
+        if provider == "local" and "max_tokens" in options and choices[0].get("finish_reason") == "length":
+            raise ValueError("The model truncated its response. Increase the output limit or shorten the input.")
         message = choices[0]["message"]
         text = message.get("content")
     if not isinstance(text, str) or not text.strip():
