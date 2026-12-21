@@ -9,7 +9,7 @@ section,article{background:white;border:1px solid #d8e0eb;border-radius:14px;pad
 label,summary{font-size:13px;font-weight:600}input,button,select,textarea,.upload{border:1px solid #cbd5e2;border-radius:8px;font:inherit;color:inherit;background:white;padding:9px 12px;max-width:100%}
 input,select{display:block;margin-top:4px;font-size:14px;font-weight:400}input{width:105px}button,summary,select,.upload{cursor:pointer}
 button,.upload{font-size:14px;font-weight:600}button:hover,.upload:hover{background:#eef3fe}button:disabled{opacity:.55;cursor:wait}
-nav select{color:#17253e;margin:0}nav button{background:transparent;border-color:#597090}
+nav button:hover{background:#34496b}nav select{max-width:min(100%,320px);color:#17253e;margin:0}nav button{background:transparent;border-color:#597090}
 #run{background:#284bc7;color:white;border:none;padding:13px 20px}#run:hover{background:#1838ac}
 #source{margin-right:auto;font-weight:600;overflow-wrap:anywhere}.controls{margin:15px 0;border-block:1px solid #e5eaf1;padding:14px 0}
 textarea{flex:1;min-width:220px;resize:vertical;padding:11px}#question{margin:6px 0}#preset{display:inline;margin:0 0 0 8px}
@@ -70,7 +70,11 @@ nav a:hover,nav a[aria-current=page]{background:#34496b;color:white}
 <header><nav><strong>POST AGENTS &nbsp; / &nbsp; <span>Memory lab</span></strong>
 <a id="compareLink" href="#compare">Compare</a>
 <a id="evalLink" href="#evaluate">Evaluation</a>
-Local model<select aria-label="Local model" id="model"></select><button id="refresh">Refresh</button></nav></header>
+Local model<select aria-label="Local model" id="model"></select><button id="refresh">Refresh</button></nav>
+<nav aria-label="Model server">
+<label for="diskModel">Downloaded GGUF</label><select id="diskModel"></select>
+<button id="loadModel" disabled>Load model</button><button id="unloadModel" disabled>Unload model</button>
+<span role="status" id="serverStatus">Checking models…</span></nav></header>
 <main><div id="comparePage"><h1>Conversation memory</h1><p>Ask the same question with the full history and a smaller selection. Each test starts from the same transcript.</p>
 <section><div class="row"><span id="source"></span><select id="dataset" aria-label="Conversation demo"><option value="harbor">Harbor Lights · 52 turns</option><option value="demo">Atlas Billing · 22 turns</option></select><button id="demo">Reload demo</button><button id="upload">Open transcript</button><input hidden style="display:none" type="file" id="file" accept=".txt"></div>
 <div class="row controls">
@@ -193,6 +197,7 @@ for(const side of sides){
 let historyPairs=[],revision=0,preview=null,busy=false,timer
 async function api(path,body){
  const response=await fetch('/'+path,body?{method:'POST',headers:{'X-Editor':'1','Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+ if(path==='downloads'&&response.status===404)throw Error('Restart memory_dashboard.py to enable downloads, then refresh this page.')
  if(!response.headers.get('content-type')?.includes('json'))throw Error('Check the file size and server connection.')
  const data=await response.json()
  if(!response.ok)throw Error(data.error)
@@ -557,14 +562,41 @@ async function demo(){
 }
 $('dataset').onchange=demo
 async function models(){
- try{
-  const list=await api('models')
-  $('model').replaceChildren(...list.map(m=>new Option(m,m)))
-  if(!list.length)throw Error()
- }catch{$('model').replaceChildren(new Option('No local model available',''))}
+ const disk=$('diskModel'), status=$('serverStatus')
+ const selected=disk.value
+ const [list,state]=await Promise.all([api('models').catch(()=>[]),api('downloads').catch(error=>({error:error.message}))])
+ $('model').replaceChildren(...list.map(m=>new Option(m,m)))
+ if(!list.length)$('model').add(new Option('No model running',''))
+ const files=state?.files||[]
+ const names=files.map(key=>key.split('/').pop())
+ disk.replaceChildren(...files.map((key,i)=>{
+  const name=names[i]
+  return new Option(names.indexOf(name)===names.lastIndexOf(name)?name:key,key)
+ }))
+ if(files.includes(state?.active||selected))disk.value=state.active||selected
+ if(!files.length)disk.add(new Option('No GGUF files found',''))
+ disk.disabled=$('loadModel').disabled=!state?.enabled||!files.length
+ $('unloadModel').disabled=!state?.active
+ status.textContent=state?.error?state.error:!state.enabled?'Using a custom endpoint.':
+  state.active?(list.length?'Ready':'Server unavailable. Try unloading and reloading.'):
+  list.length?'External server running. Stop it before loading a download.':'Select a file and click Load model.'
  if(usesModel())update()
  else{clearAnswers();ready()}
 }
+async function changeModel(load){
+ const unlock=lockControls()
+ $('serverStatus').textContent=load?'Loading '+$('diskModel').selectedOptions[0].text+'…':'Unloading…'
+ let error
+ try{
+  await api(load?'load-model':'unload-model',{key:$('diskModel').value})
+ }catch(e){error=e.message}
+ finally{unlock()}
+ memoryCache.clear()
+ await models()
+ if(error)$('serverStatus').textContent=error
+}
+$('loadModel').onclick=()=>changeModel(true)
+$('unloadModel').onclick=()=>changeModel(false)
 function previewFor(prompt){
  const {windowOn,dictOn,keepAll,useBudget}=strategy()
  // With no bounded memory, reserve just enough space for the required question.
