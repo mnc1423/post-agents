@@ -303,6 +303,10 @@ To add a trusted agent, copy a folder to a new Python identifier under agents/. 
 ## Conversation memory comparison
 
 Run `python3 memory_dashboard.py` and open [Memory lab](http://127.0.0.1:8768).
+Choose a file under **Downloaded GGUF** and click **Load model**. **Refresh** rescans the Hugging Face hub cache and `~/models`. Loading another file stops the current dashboard-managed server first. **Unload model** or Ctrl+C in the dashboard terminal releases it. Closing a browser tab keeps it running.
+
+The launcher uses `~/.local/llama-b13435/llama-server` on port 1234 with a 4096-token context. If a separate server is already running, use **Local model** to select one of its models or stop that server before loading a file. Custom endpoints support external servers only.
+
 Preview the bundled Atlas Billing transcript or load a UTF-8 text file with
 alternating `Turn 01 — User` and `Turn 01 — Agent` headings on separate lines.
 Choose the last turn to include and enter a question. The original uses all
