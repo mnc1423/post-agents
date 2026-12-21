@@ -1,17 +1,20 @@
 """Standalone local A/B test for conversation memory."""
 import json
 import re
+import signal
 from pathlib import Path
 from time import perf_counter
 from http.server import ThreadingHTTPServer
 
 import llm
+from local_models import LocalServer
 from evaluation import evaluate
 from dashboard import Handler
 from preprocessing.client import optimize
 from preprocessing.settings import settings
 from preprocessing.sliding_window.agent import render
 
+launcher = LocalServer()
 ROOT = Path(__file__).parent
 DEMO = ROOT / "tests/conversation_memory_demo.txt"
 HARBOR = ROOT / "tests/harbor_lights_demo.txt"
@@ -63,6 +66,8 @@ class MemoryHandler(Handler):
                     return self.respond(parse(HARBOR.read_text(encoding="utf8")))
                 if self.path == "/demo":
                     return self.respond(parse(DEMO.read_text(encoding="utf8")))
+                if self.path == "/downloads":
+                    return self.respond(launcher.state())
                 if self.path == "/models":
                     return self.respond(llm.models(dict(provider="local")))
             elif self.headers.get("X-Editor") == "1":
@@ -70,6 +75,12 @@ class MemoryHandler(Handler):
                 if not 0 < size <= 1000000:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
+                if self.path == "/load-model":
+                    launcher.change(data["key"])
+                    return self.respond(dict(ok=True))
+                if self.path == "/unload-model":
+                    launcher.change(None)
+                    return self.respond(dict(ok=True))
                 if self.path == "/parse":
                     return self.respond(parse(data["text"]))
                 if self.path == "/evaluate":
@@ -93,4 +104,13 @@ class MemoryHandler(Handler):
 if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 8768), MemoryHandler) as server:
         print("Open http://127.0.0.1:8768", flush=True)
-        server.serve_forever()
+        def shutdown(signum, frame):
+            raise SystemExit
+
+        signal.signal(signal.SIGTERM, shutdown)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            launcher.close()
