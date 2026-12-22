@@ -32,6 +32,12 @@ def respond(route):
     route.abort()
 
 
+def download_context(page):
+    with page.expect_download() as download:
+        page.click("#saveContext")
+    return json.loads(download.value.path().read_text())
+
+
 def run(page):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -62,6 +68,10 @@ def run(page):
     expect(page.locator("#batchStatus")).to_contain_text("Finished")
     expect(page.locator("#batchScore")).to_contain_text("2 reuses")
     assert len(calls) == 7
+    saved = download_context(page)
+    entry, = saved["contexts"]
+    assert entry["text"] == page.input_value("#editor").rstrip()
+    assert len(entry["questions"]) == 2 and not saved["questionAware"]
     page.click("#compareLink")
     page.select_option("#mode", "extract")
     page.check("#focused")
@@ -69,6 +79,9 @@ def run(page):
     page.click("#evalLink")
     page.click("#all")
     expect(page.locator("#batchScore")).to_contain_text("2 calls")
+    saved = download_context(page)
+    assert saved["questionAware"] and len(saved["contexts"]) == 2
+    assert all(len(item["questions"]) == 1 for item in saved["contexts"])
     assert len(calls) == 9 and calls[-1]["max_tokens"] is None
     assert "Which city?" in calls[-1]["prompt"]
     page.click("#compareLink")
@@ -103,6 +116,7 @@ def run(page):
     page.route("**/evaluate", mixed)
     page.click("#all")
     expect(page.locator("#progressLabel")).to_have_text("6 / 6 processed")
+    expect(page.locator("#saveContext")).to_be_hidden()
     expect(page.locator("#originalRate")).to_have_text("40.0%")
     expect(page.locator("#optimizedRate")).to_have_text("50.0%")
     expect(page.locator("#optimizedTotals")).to_have_text("2 correct · 2 wrong · 2 unscored")
