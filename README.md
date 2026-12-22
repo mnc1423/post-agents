@@ -413,8 +413,11 @@ the selected transcript through the cutoff and require that cutoff for reuse.
    regressions, improvements or baseline failures. A regression means the
    original passed and the optimized answer failed. Model variability can
    affect these labels. **Stop** keeps partial results after the current
-   request. **Export results** saves a JSON report locally. Treat datasets
-   and reports as sensitive because they can include original excerpts.
+   request. **Export results** saves a JSON report locally. **Save optimized context**
+   downloads the evaluated notes as JSON, with question references and batch
+   metrics. Identical notes are stored once unless question-aware builds are
+   enabled. The button appears only if nonempty notes were used. Treat datasets,
+   saved contexts and reports as sensitive because they can include original excerpts.
 
 The **Evaluation results** dashboard updates after each question. Each accuracy
 bar uses that side's graded answers. Accuracy change in percentage points,
