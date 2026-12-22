@@ -138,7 +138,8 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <div class="actions"><button id="saveSet">Save JSON</button><label>Load JSON <input type="file" id="loadSet" accept=".json"></label></div>
 </details>
 <div class="actions"><button class="primary" id="all">Run all questions</button><button id="stop" hidden>Stop</button>
-<button id="saveReport" hidden>Export results</button></div>
+<button id="saveReport" hidden>Export results</button>
+<button id="saveContext" hidden>Save optimized context</button></div>
 <strong role="status" id="batchStatus"></strong>
 <div id="reportView" hidden>
 <div class="row"><h2>Evaluation results</h2><small id="progressLabel"></small></div>
@@ -688,9 +689,10 @@ function resetBatch(items=[]){
  document.getElementById('testSet').value=JSON.stringify(items,null,2)
  for(const id of ['batchStatus','batchScore','batchRows'])document.getElementById(id).textContent=''
  document.getElementById('saveReport').hidden=true
+ document.getElementById('saveContext').hidden=true
 }
 document.addEventListener('DOMContentLoaded',()=>{
- let report,stop=false
+ let report,snapshot,stop=false
  const status=$('batchStatus')
  function dataset(value){
   const items=JSON.parse(value)
@@ -714,6 +716,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   e.target.value=''
  }
  $('saveReport').onclick=()=>save('results',report)
+ $('saveContext').onclick=()=>save('optimized-context',snapshot)
  $('stop').onclick=()=>{stop=true;status.textContent='Stopping after this request…'}
  async function execute(generate){
   busy=true
@@ -736,6 +739,10 @@ document.addEventListener('DOMContentLoaded',()=>{
    }
    const items=dataset($('testSet').value)
    $('saveReport').hidden=true
+   $('saveContext').hidden=true
+   const questionAware=usesModel()&&$('variant').selectedIndex<=0&&$('focused').checked
+   snapshot={version:1,source:ctx.name,turn:ctx.turn,model:llm.model,questionAware,contexts:[]}
+   const byText=new Map()
    report={source:ctx.name,provider:llm.provider,model:llm.model,total:items.length,rows:[]}
    if(usesModel()&&$('variant').selectedIndex<=0){
     report.memory=buildOptions('')
@@ -762,6 +769,20 @@ document.addEventListener('DOMContentLoaded',()=>{
      for(const side of ['original','optimized']){
       if(stop)break
       const prompt=prompts[side]
+      if(side==='optimized'){
+       // The final question is part of the prompt, not the saved memory.
+       const suffix=prompt.endsWith(question)?question:question.trim()
+       const text=prompt.slice(0,-suffix.length).trimEnd()
+       if(text){
+        let entry=questionAware?null:byText.get(text)
+        if(!entry){
+         entry={text,estimatedTokens:estimateTokens(text),questions:[]}
+         snapshot.contexts.push(entry)
+         byText.set(text,entry)
+        }
+        entry.questions.push({number:report.rows.length,question})
+       }
+      }
       const result=row[side]={inputTokens:Math.ceil(new TextEncoder().encode(prompt).length/4)}
       try{
        Object.assign(result,await ask('answer',{prompt}))
@@ -794,6 +815,9 @@ document.addEventListener('DOMContentLoaded',()=>{
    }
    report.stopped=stop
    status.textContent=(stop?'Stopped':'Finished')+' · '+report.rows.length+' of '+items.length+' questions processed'
+   snapshot.stopped=stop
+   snapshot.metrics=report.metrics
+   $('saveContext').hidden=!snapshot.contexts.length
    $('saveReport').hidden=false
   }catch(e){status.textContent=e.message}
   finally{controls.forEach(el=>el.disabled=false);$('stop').hidden=true;busy=false;ready()}
