@@ -100,7 +100,7 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 </select><button id="demo">Reload demo</button><button id="upload">Open transcript</button><input hidden style="display:none" type="file" id="file" accept=".txt"></div>
 <div class="row controls">
 <label>Through turn<input id="turn" type="number" min="1"></label>
-<label>Memory strategy<select id="mode"><option value="both">Summary + window</option><option value="window">Sliding window</option><option value="dict">Dictionary summary</option><option value="extract">LLM Dictionary Summary</option><option value="tree">Hierarchical Summary</option><option value="treeDict">Hierarchical Dictionary Summary</option><option value="none">No memory</option></select></label>
+<label>Memory strategy<select id="mode"><option value="both">Summary + window</option><option value="window">Sliding window</option><option value="dict">Dictionary summary</option><option value="extract">LLM Dictionary Summary</option><option value="tree">Hierarchical Summary</option><option value="treeDict">Hierarchical Dictionary Summary</option><option value="graph">Knowledge graph</option><option value="none">No memory</option></select></label>
 <label>Input budget<input id="budget" type="number" min="1" value="1024"></label>
 <label>Recent turns<input id="recent" type="number" min="1" max="500" value="4"></label>
 <label>Dictionary retention<select id="retention"><option value="budget">Fit token budget</option><option value="all">Keep all facts</option></select></label>
@@ -126,7 +126,7 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <label><input type="checkbox" id="exact" checked> Exact numbers and dates</label>
 <label><input type="checkbox" id="focused"> Question-aware</label>
 </div>
-<details><summary>Generation prompt</summary>
+<details id="generationPrompt"><summary>Generation prompt</summary>
 <label for="template">Instructions applied at every level</label>
 <textarea id="template" rows="3">Extract useful facts, decisions, constraints and relationships. Resolve corrections chronologically. Use the language of the source.</textarea>
 <label for="extra">Additional instructions</label><textarea id="extra" rows="2"></textarea>
@@ -260,19 +260,25 @@ $('optimizedAnswer').insertAdjacentHTML('afterend',`
 </div>`)
 $('optimizedText').parentElement.open=false
 let versions=[]
-const usesModel=()=>['extract','tree','treeDict'].includes($('mode').value)
+const graphMode=()=>$('mode').value==='graph'
+const usesModel=()=>['extract','tree','treeDict','graph'].includes($('mode').value)
+const focused=()=>usesModel()&&!graphMode()&&$('focused').checked
+// The graph keeps its own chunk size. The hierarchical strategies share one.
+const chunkSizes={graph:'3',summary:'10'}
+let chunkMode='summary'
 const estimateTokens=text=>Math.ceil(new TextEncoder().encode(text).length/4)
 const memoryCache=new Map()
 let cancelled=false
 function buildOptions(question){
  const mode=$('mode').value,tree=mode!=='extract'
- return {mode,model:$('model').value,turn:Number($('turn').value),
-  detail:$('detail').value,limit:$('uncapped').checked?null:Number($('nodeTokens').value),
+ const base={mode,model:$('model').value,turn:Number($('turn').value),
   recent:Number($('tailCount').value),assistant:$('withAssistant').checked,
+  chunk:tree?Number($('chunkSize').value):500}
+ if(mode==='graph')return base
+ return {...base,detail:$('detail').value,limit:$('uncapped').checked?null:Number($('nodeTokens').value),
   past:$('past').checked,exact:$('exact').checked,
   template:$('template').value,extra:$('extra').value,
-  focus:$('focused').checked?question:'',
-  chunk:tree?Number($('chunkSize').value):500,
+  focus:focused()?question:'',
   depth:tree?Number($('levels').value):1,fanout:tree?Number($('fanout').value):2}
 }
 function buildKey(question){return JSON.stringify(buildOptions(question))}
@@ -288,7 +294,9 @@ function group(items,size){
 function memoryPlan(cfg){
  if(!Number.isInteger(cfg.turn)||cfg.turn<1||cfg.turn>historyPairs.length)throw Error('Select valid turns first.')
  if(!Number.isInteger(cfg.recent)||cfg.recent<0||cfg.recent>cfg.turn)throw Error('Verbatim turns must be between 0 and '+cfg.turn+'.')
- for(const [n,min,max] of [[cfg.chunk,1,500],[cfg.depth,1,10],[cfg.fanout,2,500],[cfg.limit??1,1,Number.MAX_SAFE_INTEGER]]){
+ const limits=[[cfg.chunk,1,500]]
+ if(cfg.mode!=='graph')limits.push([cfg.depth,1,10],[cfg.fanout,2,500],[cfg.limit??1,1,Number.MAX_SAFE_INTEGER])
+ for(const [n,min,max] of limits){
   if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('Check the generation limits on Compare.')
  }
  let n=Math.ceil((cfg.turn-cfg.recent)/cfg.chunk),calls=n
@@ -320,12 +328,13 @@ function nodePrompt(cfg,level,input){
 }
 function inspectBuild(result,reused){
  const m=result.metrics
- $('inspection').querySelector('summary').textContent='Inspect summaries by level'+(result.config.focus?' · '+result.config.focus:'')
+ $('inspection').querySelector('summary').textContent=result.config.mode==='graph'?'Inspect graph facts':
+  'Inspect summaries by level'+(result.config.focus?' · '+result.config.focus:'')
  $('buildStatus').textContent=(reused?'Reused · ':'')+m.calls+(m.calls===1?' call · ':' calls · ')+m.seconds+' s to build · ~'+m.input+' input / '+m.output+' output tokens'
  $('nodes').replaceChildren()
  for(const node of result.nodes){
   const panel=document.createElement('details'),label=document.createElement('summary'),text=document.createElement('pre')
-  label.textContent='Level '+node.level+' · Turns '+node.start+'–'+node.end+' · ~'+node.tokens+' tokens · '+node.seconds+' s'
+  label.textContent=node.label??'Level '+node.level+' · Turns '+node.start+'–'+node.end+' · ~'+node.tokens+' tokens · '+node.seconds+' s'
   text.textContent=node.text
   panel.append(label,text);$('nodes').append(panel)
  }
@@ -334,23 +343,43 @@ function inspectBuild(result,reused){
 async function buildMemory(question,progress,stopped,force=false){
  const cfg=buildOptions(question),key=JSON.stringify(cfg),calls=memoryPlan(cfg)
  if(!cfg.model)throw Error('Select a local model.')
- if($('focused').checked&&!cfg.focus)throw Error('Enter a question for question-aware memory.')
+ if(focused()&&!cfg.focus)throw Error('Enter a question for question-aware memory.')
  if(!force&&memoryCache.has(key)){
   const cached=memoryCache.get(key)
   inspectBuild(cached,true)
   return {...cached,reused:true}
  }
- const start=performance.now(),nodes=[],turns=selectedTurns(cfg)
+ const start=performance.now(),nodes=[],facts=[],turns=selectedTurns(cfg),graph=cfg.mode==='graph'
  const recent=turns.splice(cfg.turn-cfg.recent)
  let current=turns.map((text,i)=>({text,start:i+1,end:i+1}))
  const metrics={calls:0,input:0,output:0}
- for(let level=1;level<=cfg.depth&&current.length;level++){
+ for(let level=1;level<=(cfg.depth??1)&&current.length;level++){
   const width=level===1?cfg.chunk:level===cfg.depth?current.length:cfg.fanout
   const next=[]
   for(const parts of group(current,width)){
    if(stopped())throw Error('Memory generation stopped.')
    if(level>1&&parts.length===1){next.push(parts[0]);continue}
    const first=parts[0].start,last=parts[parts.length-1].end
+   if(graph){
+    const range='Turns '+first+'–'+last
+    progress.textContent='Building memory '+(nodes.length+1)+'/'+calls+' · '+range
+    const turns=historyPairs.slice(first-1,last).map(t=>({user:t.user,assistant:cfg.assistant?t.assistant:''}))
+    let response
+    try{response=await api('graph-extract',{turns,first_turn:first,model:cfg.model})}
+    catch(e){throw Error(range+': '+e.message)}
+    if(stopped())throw Error('Memory generation stopped.')
+    const reasons=new Map()
+    for(const {reason} of response.skipped)reasons.set(reason,(reasons.get(reason)??0)+1)
+    const lines=response.facts.map(f=>f.subject+' · '+f.relation+' · '+f.object+' — “'+f.quote+'” [t'+f.turn+']')
+    if(!lines.length)lines.push('No facts extracted.')
+    for(const [reason,count] of reasons)lines.push('Skipped '+count+' · '+reason)
+    nodes.push({label:range,text:lines.join('\n')})
+    for(const fact of response.facts)facts.push(fact)
+    metrics.calls++
+    metrics.input+=estimateTokens(turns.flatMap(t=>[t.user,t.assistant]).join('\n'))
+    metrics.output+=estimateTokens(JSON.stringify(response.facts))
+    continue
+   }
    const prompt=nodePrompt(cfg,level,parts.map(p=>p.text).join('\n\n'))
    progress.textContent='Building memory '+(nodes.length+1)+'/'+calls+' · Level '+level+' · Turns '+first+'–'+last
    let response
@@ -371,6 +400,15 @@ async function buildMemory(question,progress,stopped,force=false){
   }
   current=next
   if(current.length===1)break
+ }
+ if(graph){
+  if(!facts.length&&!recent.length)throw Error('No graph facts extracted. Try a smaller chunk or reserve verbatim recent turns.')
+  if(stopped())throw Error('Memory generation stopped.')
+  progress.textContent='Merging graph facts…'
+  const merged=await api('graph-merge',{facts})
+  if(stopped())throw Error('Memory generation stopped.')
+  nodes.push({label:'Merged graph',text:facts.length?merged.text:'No facts to merge.'})
+  if(facts.length)current=[merged]
  }
  const text=[...current.map(n=>n.text),...recent].join('\n\n')
  metrics.seconds=Number(((performance.now()-start)/1000).toFixed(2))
@@ -405,7 +443,7 @@ function prepareBuilder(question){
  try{
   const cfg=buildOptions(question),calls=memoryPlan(cfg)
   showOriginal(question,cfg.turn)
-  $('plan').textContent=calls+(calls===1?' model call ':' model calls ')+($('focused').checked?'per question':'for reusable memory')
+  $('plan').textContent=calls+(calls===1?' model call ':' model calls ')+(focused()?'per question':'for reusable memory')
   if(cfg.mode!=='tree'&&cfg.limit&&calls){
    $('plan').textContent+=' · For inputs larger than the cap, request up to '+dictionaryTopics(cfg.limit)+' compact topics per dictionary. Increase the cap to retain more.'
   }
@@ -444,6 +482,16 @@ function strategy(){
 }
 function syncStrategy(){
  const {windowOn,dictOn,keepAll,useBudget}=strategy()
+ const graph=graphMode(),mode=graph?'graph':'summary'
+ if(mode!==chunkMode){
+  chunkSizes[chunkMode]=$('chunkSize').value
+  $('chunkSize').value=chunkSizes[mode]
+  chunkMode=mode
+ }
+ for(const id of ['retention','limit','detail','nodeTokens','uncapped','levels','fanout','past','exact','focused']){
+  $(id).closest('label').hidden=graph
+ }
+ $('generationPrompt').hidden=graph
  $('builder').hidden=!usesModel()
  $('treeOptions').hidden=$('mode').value==='extract'
  $('nodeTokens').disabled=$('uncapped').checked
@@ -456,6 +504,7 @@ function syncStrategy(){
   extract:'Extract structured JSON from the selected turns in one call.',
   tree:'Summarize chunks into prose. The last level combines all remaining summaries.',
   treeDict:'Extract and merge JSON dictionaries. The last level combines all remaining dictionaries.',
+  graph:'Extract source-backed facts from each chunk and merge them into evidence notes.',
   none:'The optimized prompt contains only the question. Choose a memory strategy to generate or edit notes.',
   window:'Only recent turns are included, up to the input budget.',
   dict:keepAll?'All recognized fields are kept without a token budget.':'Only dictionary facts are included, within both token limits.',
@@ -759,7 +808,8 @@ function contextName(){
  if(useBudget)settings.push($('budget').value+' token budget')
  if(windowOn)settings.push($('recent').value+' recent turns')
  if(dictOn)settings.push(keepAll?'Keep all facts':$('limit').value+' summary tokens')
- if(usesModel())settings.push($('detail').value,$('focused').checked?'question-aware':'reusable')
+ if(graphMode())settings.push($('chunkSize').value+' turns per chunk',$('tailCount').value+' verbatim turns')
+ else if(usesModel())settings.push($('detail').value,focused()?'question-aware':'reusable')
  const version=$('variant').selectedIndex>0?$('variant').value:[mode,...settings].join(' · ')
  return $('source').textContent+' through turn '+$('turn').value+' · '+version
 }
@@ -767,7 +817,7 @@ function updateScope(){
  $('contextName').textContent=historyPairs.length?contextName():'Choose a transcript on Compare.'
  $('scope').textContent=$('variant').selectedIndex>0?
   'Every question uses these fixed notes. Notes generated for one question may omit other facts.':
-  usesModel()?($('focused').checked?'Build memory for each distinct question.':'Build once and reuse across questions. Inspect the summaries on Compare.'):
+  usesModel()?(focused()?'Build memory for each distinct question.':'Build once and reuse across questions. Inspect the build on Compare.'):
   'Automatic memory is rebuilt for each question using the same turn cutoff and settings.'
 }
 function showPage(){
@@ -871,7 +921,7 @@ function batchContext(){
   async prompts(question,progress,stopped){
    if(!fixed&&usesModel()){
     const result=await buildMemory(question,progress,stopped)
-    if(!result.reused&&(!$('focused').checked||question===$('question').value.trim()))showMemory($('question').value.trim(),result)
+    if(!result.reused&&(!focused()||question===$('question').value.trim()))showMemory($('question').value.trim(),result)
     return {original:'Recent conversation:\n'+source+'\n\n'+question,optimized:result.text+'\n\n'+question,
      build:{...result.metrics,reused:result.reused}}
    }
@@ -971,14 +1021,14 @@ document.addEventListener('DOMContentLoaded',()=>{
    const items=dataset($('testSet').value)
    $('saveReport').hidden=true
    $('saveContext').hidden=true
-   const questionAware=usesModel()&&$('variant').selectedIndex<=0&&$('focused').checked
+   const questionAware=focused()&&$('variant').selectedIndex<=0
    snapshot={version:1,source:ctx.name,turn:ctx.turn,model:llm.model,questionAware,contexts:[]}
    const byText=new Map()
    report={source:ctx.name,provider:llm.provider,model:llm.model,total:items.length,
     settings:{temperature:0,order:'alternating'},rows:[]}
    if(usesModel()&&$('variant').selectedIndex<=0){
     report.memory=buildOptions('')
-    report.memory.questionAware=$('focused').checked
+    if(!graphMode())report.memory.questionAware=questionAware
     report.construction={calls:0,seconds:0,input:0,output:0,reuses:0}
    }
    startResults(report)

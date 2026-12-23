@@ -222,6 +222,127 @@ def run(page):
     assert not errors, errors
 
 
+def conversation_graph_memory(page):
+    page.route("**/*", respond)
+    extracts, merges, pending = [], [], []
+    state = {"hold": False, "fail": False}
+    merged = "Merged evidence <b>as text</b>"
+
+    def extract(route):
+        data = route.request.post_data_json
+        extracts.append(data)
+        if state["hold"]:
+            pending.append(route)
+            return
+        if state["fail"] and data["first_turn"] == 4:
+            return route.fulfill(status=400, json=dict(error="Extraction failed."))
+        quote = data["turns"][0]["user"]
+        route.fulfill(json=dict(
+            facts=[dict(subject="City", relation="is", object=quote.split()[-1], quote=quote,
+                        turn=data["first_turn"], speaker="user")],
+            skipped=[dict(reason="unsupported quote")] * 2))
+
+    def merge(route):
+        merges.append(route.request.post_data_json)
+        route.fulfill(json=dict(facts=merges[-1]["facts"], text=merged))
+
+    page.route("**/graph-extract", extract)
+    page.route("**/graph-merge", merge)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#build")).to_be_hidden()
+    expect(page.locator("#run")).to_be_enabled()
+    page.select_option("#mode", "treeDict")
+    page.fill("#chunkSize", "2")
+    page.fill("#nodeTokens", "1")
+    page.check("#focused")
+    page.select_option("#mode", "graph")
+    expect(page.locator("#chunkSize")).to_have_value("3")
+    for field in ("retention", "limit", "detail", "nodeTokens", "uncapped", "levels",
+                  "fanout", "past", "exact", "focused", "generationPrompt"):
+        expect(page.locator(f"#{field}")).to_be_hidden()
+    page.fill("#tailCount", "1")
+    page.uncheck("#withAssistant")
+    page.fill("#question", "")
+    expect(page.locator("#plan")).to_have_text("3 model calls for reusable memory")
+    page.click("#build")
+    expect(page.locator("#build")).to_have_text("Rebuild memory")
+    expected = merged + "\n\nTurn 8\nUser: City: 8"
+    expect(page.locator("#editor")).to_have_value(expected)
+    assert extracts == [
+        dict(first_turn=first, model="test", turns=[dict(user=f"City: {i}", assistant="")
+                                                   for i in range(first, min(first + 3, 8))])
+        for first in (1, 4, 7)
+    ]
+    assert len(merges) == 1 and [f["turn"] for f in merges[0]["facts"]] == [1, 4, 7]
+    expect(page.locator("#buildStatus")).to_contain_text("3 calls")
+    page.locator("#inspection > summary").click()
+    expect(page.locator("#nodes details")).to_have_count(4)
+    page.get_by_text("Turns 4–6", exact=True).click()
+    expect(page.locator("#nodes pre").nth(1)).to_have_text(
+        "City · is · 4 — “City: 4” [t4]\nSkipped 2 · unsupported quote")
+    page.get_by_text("Merged graph", exact=True).click()
+    expect(page.locator("#nodes pre").last).to_have_text(merged)
+    expect(page.locator("#nodes b")).to_have_count(0)
+    page.fill("#question", "Where?")
+    expect(page.locator("#buildStatus")).to_contain_text("Reused")
+    page.click("#run")
+    expect(page.locator("#status")).to_contain_text("2 of 2 answers received")
+    expect(page.locator("#optimizedText")).to_have_text(expected + "\n\nWhere?")
+
+    page.click("#evalLink")
+    expect(page.locator("#contextName")).to_contain_text("Knowledge graph · 3 turns per chunk")
+    expect(page.locator("#contextName")).not_to_contain_text("question-aware")
+    page.click("#datasetPanel summary")
+    page.fill("#testSet", json.dumps([dict(question=q, expected="Seoul") for q in ("A", "B")]))
+    page.click("#all")
+    expect(page.locator("#batchStatus")).to_contain_text("Finished")
+    report = download_json(page, "#saveReport")
+    assert report["memory"] == dict(mode="graph", model="test", turn=8, recent=1, assistant=False, chunk=3)
+    assert report["construction"] == dict(calls=0, seconds=0, input=0, output=0, reuses=2)
+    saved = download_json(page, "#saveContext")
+    assert not saved["questionAware"] and saved["contexts"][0]["text"] == expected
+    assert len(saved["contexts"][0]["questions"]) == 2
+    assert len(extracts) == 3 and len(merges) == 1
+
+    page.click("#compareLink")
+    page.fill("#chunkSize", "4")
+    page.select_option("#mode", "treeDict")
+    expect(page.locator("#chunkSize")).to_have_value("2")
+    expect(page.locator("#nodeTokens")).to_have_value("1")
+    expect(page.locator("#focused")).to_be_checked()
+    expect(page.locator("#focused")).to_be_visible()
+    expect(page.locator("#generationPrompt")).to_be_visible()
+    page.select_option("#mode", "graph")
+    expect(page.locator("#chunkSize")).to_have_value("4")
+    page.fill("#chunkSize", "3")
+    state["hold"] = True
+    with page.expect_request("**/graph-extract"):
+        page.click("#build")
+    expect(page.locator("#buildStatus")).to_contain_text("Turns 1–3")
+    page.click("#cancelBuild")
+    pending.pop().fulfill(json=dict(facts=[], skipped=[]))
+    expect(page.locator("#buildStatus")).to_contain_text("Memory generation stopped.")
+    assert len(extracts) == 4 and len(merges) == 1
+
+    state.update(hold=False, fail=True)
+    page.click("#build")
+    expect(page.locator("#buildStatus")).to_contain_text("Turns 4–6: Extraction failed.")
+    assert len(extracts) == 6 and len(merges) == 1
+    expect(page.locator("#editor")).to_have_value(expected)
+
+    state["fail"] = False
+    page.fill("#chunkSize", "4")
+    page.click("#evalLink")
+    page.click("#all")
+    expect(page.locator("#batchStatus")).to_contain_text("Finished")
+    report = download_json(page, "#saveReport")
+    construction = report["construction"]
+    assert construction["calls"] == 2 and construction["reuses"] == 1
+    assert construction["input"] > 0 and construction["output"] > 0
+    assert [x["first_turn"] for x in extracts[-2:]] == [1, 5]
+    assert len(extracts) == 8 and len(merges) == 2
+
+
 def model_routes(page, state):
     page.route("**/*", respond)
     page.route("**/downloads", lambda route: route.fulfill(json=state))
@@ -324,7 +445,7 @@ def load_model_context(page):
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        for check in (run, reload_during_load, cancel_from_starting_tab,
+        for check in (run, conversation_graph_memory, reload_during_load, cancel_from_starting_tab,
                       preserve_edit_during_background_load, load_model_context):
             page = browser.new_page()
             check(page)

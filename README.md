@@ -416,9 +416,10 @@ On **Compare**, select the model and one of these strategies.
 | LLM Dictionary Summary | One JSON object extracted from all selected turns in a single call |
 | Hierarchical Summary | Prose notes for consecutive chunks, then merged notes |
 | Hierarchical Dictionary Summary | JSON dictionaries for chunks and merges |
+| Knowledge graph | Merged notes with source quotes and turn references |
 
-Set the retention level, edit **Generation prompt** if needed, and choose
-**Build memory**. The model receives the extraction instructions at every
+For the summary strategies, set the retention level, edit **Generation prompt**
+if needed, and choose **Build memory**. The model receives the extraction instructions at every
 level. Retention, dates and conflict handling are model instructions and can
 be imperfect. Invalid JSON or truncated responses stop the build. The output
 cap applies per call. **No output cap** uses the local server's defaults.
@@ -433,14 +434,22 @@ of summaries and the final level combines all remaining summaries. If the
 last merge exceeds the context window, increase the depth or shorten each
 summary. Open **Inspect summaries by level** for turn ranges and model output.
 
+For **Knowledge graph**, set **Through turn**, **Turns per chunk** (default 3)
+and **Verbatim recent turns**, then choose **Build memory**. Each chunk costs
+one model call. Plain user `Key: value` lines are read directly without relying
+on the model, and merging facts takes no model calls. **Inspect graph facts**
+shows each chunk's extracted facts and skipped reasons, followed by the merged
+notes. Extraction can miss facts. Use **Evaluation** to check which answers
+the optimized context preserves.
+
 **Evaluation** builds missing memory automatically. The page caches up to
 five completed builds by settings, model and cutoff. Switching transcripts
-or reloading clears the cache. **Question-aware** includes the question in
-the cache key and model instructions, so a batch can cost one full build per
-question. Edited notes stay fixed. Batch reports count new construction
+or reloading clears the cache. For summary strategies, **Question-aware**
+includes the question in the cache key and model instructions, so a batch can
+cost one full build per question. Edited notes stay fixed. Batch reports count new construction
 calls, time and estimated input/output tokens separately from answer time.
-An existing build costs zero new calls. The JSON report includes generation
-instructions and metrics. Review it before sharing.
+An existing build costs zero new calls. The JSON report includes the applicable build options
+and metrics. Review it before sharing.
 
 Run the optional browser test with `python3 -m tests.memory_browser` in an
 environment with Playwright and its Chromium browser installed. The test
