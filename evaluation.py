@@ -15,6 +15,18 @@ def structured(options, payload, instruction):
         raise ValueError("Invalid model JSON. Retry or choose a different model.") from None
 
 
+def source_quote(source, quote):
+    quote = quote.strip()
+    if quote in source:
+        return quote
+    # Map non-whitespace offsets back to the original passage.
+    positions = [i for i, char in enumerate(source) if not char.isspace()]
+    needle = "".join(quote.split())
+    start = "".join(source[i] for i in positions).find(needle)
+    if start >= 0:
+        return source[positions[start]:positions[start + len(needle) - 1] + 1]
+
+
 def questions(options, source, count, difficulty):
     if not isinstance(source, str) or not source.strip():
         raise ValueError("Load the original context first.")
@@ -25,20 +37,35 @@ def questions(options, source, count, difficulty):
         "answerable solely from the source. Cover different facts and use the latest corrections. "
         "Use the source language. Include concise complete reference answers and a short exact "
         'supporting quote per question. Format as an array of {"question":"...", "expected":"...", "quote":"..."}.')
-    if not isinstance(items, list) or len(items) != count:
-        raise ValueError(f"Expected {count} questions. Retry with a smaller batch.")
+    if not isinstance(items, list):
+        raise ValueError("Expected an array of questions.")
     seen = set()
     result = []
+    dropped = []
     for item in items:
         if not isinstance(item, dict) or not all(isinstance(item.get(k), str) and item[k].strip()
                                                 for k in ("question", "expected", "quote")):
-            raise ValueError("Missing question, reference or quote. Retry generation.")
-        key = item["question"].strip().casefold()
-        if key in seen or item["quote"].strip() not in source:
-            raise ValueError("Duplicate question or unsupported quote. Retry generation.")
+            dropped.append("missing question, reference or quote")
+            continue
+        question = item["question"].strip()
+        key = " ".join(question.split()).casefold()
+        if key in seen:
+            dropped.append("duplicate question")
+            continue
+        quote = source_quote(source, item["quote"])
+        if quote is None:
+            dropped.append("unsupported quote")
+            continue
         seen.add(key)
-        result.append({k: item[k].strip() for k in ("question", "expected", "quote")})
-    return result
+        if len(result) == count:
+            dropped.append("over requested count")
+            continue
+        result.append(dict(question=question, expected=item["expected"].strip(), quote=quote))
+    if not result:
+        raise ValueError("No valid questions returned. Retry generation.")
+    if len(items) < count:
+        dropped.append("model returned too few questions")
+    return dict(questions=result, dropped=dropped)
 
 
 def evaluate(data, options):

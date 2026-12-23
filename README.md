@@ -51,9 +51,11 @@ sent to the selected provider for extraction; the default is the configured loca
 Save stdout to a new file to keep the snapshot. Rebuild from the desired source files after changes.
 
 Names of the same type merge when they differ only in case or whitespace; aliases are not inferred.
-Each relationship cites a structured record number or an exact source quote. Quotes are checked for
-presence, not whether they actually prove the relationship. Review model-extracted facts before
-relying on them. Competing owner claims are reported without discarding either claim.
+Each relationship cites a structured record number or an exact source quote. Prose quote matching
+ignores whitespace differences and preserves the source passage. Review whether each quote supports
+the relationship before relying on it. Invalid prose relationships appear under `skipped` in the
+snapshot and in the graph results. A nonempty extraction with no valid relationships fails, as does
+any invalid structured record. Competing owner claims are reported without discarding either claim.
 This tool builds the graph only; generation and the context optimizer do not query it yet.
 In [Memory Lab](http://127.0.0.1:8768/#graph), open **Knowledge graph**, choose source files, and
 click **Build graph**. Use **Try example** to inspect nodes, relationships, and their evidence
@@ -433,9 +435,10 @@ the selected transcript through the cutoff and require that cutoff for reuse.
    Switching pages keeps the selected context version and results in memory.
    Reloading starts a new session with the default demo.
 2. Choose **Generate questions** for 1–20 new questions from the original
-   context. This replaces the current set. Review the JSON before testing.
-   A matching quote verifies that the text exists, but the model can still
-   infer an incorrect reference. Save and reload JSON to compare settings
+   context. The dashboard reports dropped items and short batches. If at least one
+   question is valid, the retained questions replace the current set. Quote matching
+   ignores whitespace differences and preserves the source passage. Review the
+   reference answers before testing. Save and reload JSON to compare settings
    on the same questions. Custom sets accept up to 100 entries such as
    `[{"question":"Which city?","expected":"Seoul"}]`.
 3. **Run all questions** sends each prompt independently without reference

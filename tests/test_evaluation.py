@@ -21,14 +21,29 @@ class EvaluationTests(unittest.TestCase):
     @patch("evaluation.llm.complete")
     def test_generation_uses_original_and_checks_evidence(self, complete):
         item = dict(question="Which city?", expected="Seoul", quote="City: Seoul")
+        source = "City:\r\n  Seoul"
+        complete.return_value = json.dumps([{}, dict(item, quote="city: Seoul"), item,
+                                             dict(item, question="which  CITY?")])
+        result = evaluate(dict(action="questions", source=source, count=4, difficulty="easy"), {})
+        self.assertEqual(result, dict(questions=[dict(item, quote=source)], dropped=[
+            "missing question, reference or quote", "unsupported quote", "duplicate question",
+        ]))
+        self.assertEqual(json.loads(complete.call_args.args[1]), {"source": source})
+
+    @patch("evaluation.llm.complete")
+    def test_question_count_and_invalid_batches(self, complete):
+        item = dict(question="Which city?", expected="Seoul", quote="City: Seoul")
         complete.return_value = json.dumps([item])
-        self.assertEqual(questions({}, "City: Seoul", 1, "easy"), [item])
-        self.assertEqual(json.loads(complete.call_args.args[1]), {"source": "City: Seoul"})
-        with self.assertRaises(ValueError):
-            questions({}, "City: Paris", 1, "easy")
-        complete.return_value = json.dumps([item, item])
-        with self.assertRaises(ValueError):
-            questions({}, "City: Seoul", 2, "hard")
+        self.assertEqual(questions({}, item["quote"], 2, "easy"),
+                         dict(questions=[item], dropped=["model returned too few questions"]))
+        complete.return_value = json.dumps([item, dict(item, question="Name the city.")])
+        self.assertEqual(questions({}, item["quote"], 1, "easy"),
+                         dict(questions=[item], dropped=["over requested count"]))
+        for response, message in (({}, "Expected an array"), ([], "No valid questions"),
+                                  ([dict(item, quote="City, Seoul")], "No valid questions")):
+            with self.subTest(response=response), self.assertRaisesRegex(ValueError, message):
+                complete.return_value = json.dumps(response)
+                questions({}, item["quote"], 1, "easy")
 
     @patch("evaluation.llm.complete")
     def test_answer_is_blind_and_exact_match_is_local(self, complete):

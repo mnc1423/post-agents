@@ -23,11 +23,17 @@ def respond(route):
     if path == "preview":
         return route.fulfill(json=compare(data))
     if path == "graph":
-        return route.fulfill(json=graph(data))
+        result = graph(data)
+        result["skipped"] = [dict(source="notes.md", record=2, reason="unsupported quote")]
+        return route.fulfill(json=result)
     if path == "answer":
         calls.append(data)
         return route.fulfill(json=dict(answer='{"city":"Seoul"}', seconds=0.1))
     if path == "evaluate":
+        if data["action"] == "questions":
+            return route.fulfill(json=dict(questions=[
+                dict(question=f"Question {i}?", expected="Seoul", quote="City: 1") for i in range(4)
+            ], dropped=["unsupported quote"]))
         if data["action"] == "answer":
             return route.fulfill(json=dict(answer="Seoul", seconds=0.1))
         return route.fulfill(json=dict(correct=True, reason="Match"))
@@ -48,6 +54,8 @@ def run(page):
     page.get_by_role("link", name="Knowledge graph").click()
     page.get_by_role("button", name="Try example").click()
     expect(page.locator("#graphCounts")).to_have_text("3 nodes · 2 relationships")
+    expect(page.locator("#graphSkippedCount")).to_have_text("1 skipped relationship")
+    expect(page.locator("#graphSkipped")).to_have_text("notes.md, record 2: unsupported quote")
     expect(page.locator("#graphEdges")).to_contain_text("Atlas → depends on → Invoice Matching")
     page.locator("#graphEdges summary").first.click()
     expect(page.get_by_text("example.json, record 1")).to_be_visible()
@@ -75,7 +83,11 @@ def run(page):
     page.fill("#question", "Where?")
     expect(page.locator("#buildStatus")).to_contain_text("Reused")
     page.click("#evalLink")
-    page.click("#datasetPanel summary")
+    page.click("#newTests")
+    expect(page.locator("#batchStatus")).to_have_text(
+        "4 of 5 questions kept. 1 dropped: unsupported quote. Review the references before testing.")
+    generated = json.loads(page.input_value("#testSet"))
+    assert len(generated) == 4 and all(item["turn"] == int(page.input_value("#turn")) for item in generated)
     page.fill("#testSet", json.dumps([dict(question=q, expected="Seoul") for q in ("Where?", "Which city?")]))
     page.click("#all")
     expect(page.locator("#batchStatus")).to_contain_text("Finished")

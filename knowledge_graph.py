@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import llm
-from evaluation import structured
+from evaluation import source_quote, structured
 
 
 RELATIONS = {
@@ -33,6 +33,7 @@ def build_graph(sources, *, options=None):
     nodes = {}
     edges = {}
     owners = {}
+    skipped = []
 
     def node(kind, name):
         key = kind, name.casefold()
@@ -53,21 +54,29 @@ def build_graph(sources, *, options=None):
             fields = ("subject", "relation", "object") if is_structured else (
                 "subject", "relation", "object", "quote"
             )
+            skipped_before = len(skipped)
             for index, fact in enumerate(facts, 1):
                 if not isinstance(fact, dict) or not all(
                     isinstance(fact.get(field), str) and fact[field].strip() for field in fields
                 ):
-                    raise ValueError(f"Relationship {index} requires nonempty {', '.join(fields)}.")
+                    if is_structured:
+                        raise ValueError(f"Relationship {index} requires nonempty {', '.join(fields)}.")
+                    skipped.append(dict(source=source, record=index, reason="missing relationship field"))
+                    continue
                 subject, relation, object_name = (" ".join(fact[field].split()) for field in fields[:3])
                 if relation not in RELATIONS:
-                    raise ValueError(f"Relationship {index} uses an unsupported relation.")
+                    if is_structured:
+                        raise ValueError(f"Relationship {index} uses an unsupported relation.")
+                    skipped.append(dict(source=source, record=index, reason="unsupported relation"))
+                    continue
                 evidence = {"source": source}
                 if is_structured:
                     evidence["record"] = index
                 else:
-                    quote = fact["quote"].strip()
-                    if quote not in text:
-                        raise ValueError(f"Relationship {index} has no matching source quote.")
+                    quote = source_quote(text, fact["quote"])
+                    if quote is None:
+                        skipped.append(dict(source=source, record=index, reason="unsupported quote"))
+                        continue
                     evidence["quote"] = quote
                 subject_type, object_type = RELATIONS[relation]
                 key = node(subject_type, subject), relation, node(object_type, object_name)
@@ -77,12 +86,15 @@ def build_graph(sources, *, options=None):
                                                   object=key[2], evidence=[]))
                 if evidence not in edge["evidence"]:
                     edge["evidence"].append(evidence)
+            if not is_structured and facts and len(skipped) - skipped_before == len(facts):
+                raise ValueError("No valid relationships returned. Retry extraction.")
         except ValueError as error:
             raise ValueError(f"{source}: {error}") from error
 
     conflicts = [dict(subject=subject, relation="owned_by", objects=sorted(teams))
                  for subject, teams in owners.items() if len(teams) > 1]
-    return dict(nodes=list(nodes.values()), relationships=list(edges.values()), conflicts=conflicts)
+    return dict(nodes=list(nodes.values()), relationships=list(edges.values()),
+                conflicts=conflicts, skipped=skipped)
 
 
 def main():
@@ -97,7 +109,8 @@ def main():
             suffix = path.suffix.lower()
             if suffix not in {".json", ".txt", ".md"}:
                 raise ValueError(f"{path}: expected .json, .txt or .md.")
-            sources.append((str(path), path.read_text(encoding="utf-8"), suffix == ".json"))
+            with path.open(encoding="utf-8", newline="") as file:
+                sources.append((str(path), file.read(), suffix == ".json"))
         options = dict(provider=args.provider, model=args.model) if args.model else None
         graph = build_graph(sources, options=options)
     except (OSError, ValueError) as error:

@@ -201,6 +201,7 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <h2 id="graphResultsTitle">Graph results</h2>
 <label>Find an entity<input id="graphQuery" type="search" placeholder="e.g. Invoice Matching"></label>
 <small id="graphCounts"></small>
+<div id="graphSkippedPanel" hidden><h3 id="graphSkippedCount"></h3><ul id="graphSkipped"></ul></div>
 <div id="graphConflictPanel" hidden><h3>Conflicting owners</h3><ul id="graphConflicts"></ul></div>
 <h3>Relationships</h3><p id="graphEmpty" hidden>No supported relationships found.</p><ul id="graphEdges"></ul>
 <h3>Nodes</h3><ul id="graphNodes"></ul>
@@ -783,7 +784,7 @@ function graphItem(list,text){
 }
 let knowledgeGraph
 function showGraph(){
- const {nodes,relationships,conflicts}=knowledgeGraph
+ const {nodes,relationships,conflicts,skipped}=knowledgeGraph
  const query=$('graphQuery').value.trim().toLowerCase()
  const byId=new Map(nodes.map(node=>[node.id,node.name]))
  const matches=new Set(nodes.filter(node=>node.name.toLowerCase().includes(query)).map(node=>node.id))
@@ -795,7 +796,7 @@ function showGraph(){
  }
  const visibleConflicts=conflicts.filter(conflict=>matches.has(conflict.subject)||
   conflict.objects.some(id=>matches.has(id)))
- for(const id of ['graphNodes','graphEdges','graphConflicts'])$(id).replaceChildren()
+ for(const id of ['graphNodes','graphEdges','graphConflicts','graphSkipped'])$(id).replaceChildren()
  $('graphCounts').textContent=visibleIds.size+(visibleIds.size===1?' node':' nodes')+
   ' · '+visibleEdges.length+(visibleEdges.length===1?' relationship':' relationships')
  for(const node of nodes.filter(node=>visibleIds.has(node.id))){
@@ -817,6 +818,11 @@ function showGraph(){
   graphItem($('graphConflicts'),byId.get(conflict.subject)+': '+conflict.objects.map(id=>byId.get(id)).join(', '))
  }
  $('graphConflictPanel').hidden=!visibleConflicts.length
+ $('graphSkippedPanel').hidden=!skipped.length
+ $('graphSkippedCount').textContent=skipped.length+(skipped.length===1?' skipped relationship':' skipped relationships')
+ for(const {source,record,reason} of skipped){
+  graphItem($('graphSkipped'),source+', record '+record+': '+reason)
+ }
  $('graphEmpty').hidden=visibleEdges.length>0
  $('graphEmpty').textContent=query?'No relationships match this entity name.':'No supported relationships found.'
  $('graphResults').hidden=false
@@ -940,11 +946,17 @@ document.addEventListener('DOMContentLoaded',()=>{
    const ask=(action,fields)=>api('evaluate',{action,llm,...fields})
    if(generate){
     status.textContent='Generating from original context…'
-    const items=await ask('questions',{source:ctx.source,count:Number($('batchSize').value),difficulty:$('difficulty').value})
+    const count=Number($('batchSize').value)
+    const {questions:items,dropped}=await ask('questions',{source:ctx.source,count,difficulty:$('difficulty').value})
     items.forEach(t=>t.turn=ctx.turn)
     resetBatch(items)
     $('datasetPanel').open=true
-    status.textContent='Review the references before testing.'
+    const shortfall='model returned too few questions'
+    const reasons=dropped.filter(reason=>reason!==shortfall)
+    status.textContent=items.length+' of '+count+' questions kept. '+
+     (reasons.length?reasons.length+' dropped: '+[...new Set(reasons)].join(', ')+'. ':'')+
+     (dropped.includes(shortfall)?'The model returned too few questions. ':'')+
+     'Review the references before testing.'
     return
    }
    const items=dataset($('testSet').value)
