@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer
 
 import llm
 from local_models import LocalServer
+from conversation_graph import extract_turns, merge_facts
 from evaluation import evaluate
 from knowledge_graph import build_graph
 from dashboard import Handler
@@ -112,6 +113,14 @@ class MemoryHandler(Handler):
                     return self.respond(evaluate(data, dict(provider="local", model=data["llm"]["model"])))
                 if self.path == "/graph":
                     return self.respond(graph(data))
+                if self.path == "/graph-extract":
+                    model = data["model"]
+                    if not isinstance(model, str) or not model.strip():
+                        raise ValueError("Select a local model to extract conversation facts.")
+                    options = dict(provider="local", model=model)
+                    return self.respond(extract_turns(data["turns"], data["first_turn"], options))
+                if self.path == "/graph-merge":
+                    return self.respond(merge_facts(data["facts"]))
                 if self.path == "/preview":
                     return self.respond(compare(data))
                 if self.path == "/answer":

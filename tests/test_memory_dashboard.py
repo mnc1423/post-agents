@@ -33,6 +33,8 @@ class MemoryDashboardTests(unittest.TestCase):
         request.return_value = {"choices": [{"finish_reason": "length", "message": {"content": "Partial"}}]}
         for path, data in (
             ("/answer", dict(model="test", prompt="Which city?")),
+            ("/graph-extract", dict(model="test", first_turn=1,
+                                    turns=[dict(user="City: Seoul", assistant="OK")])),
             ("/graph", dict(model="test", files=[dict(name="source.txt", text="City: Seoul")])),
         ):
             with self.subTest(path=path):
@@ -47,6 +49,33 @@ class MemoryDashboardTests(unittest.TestCase):
                 self.assertEqual(status, 400)
                 self.assertIn("truncated", response["error"])
                 self.assertNotIn("max_tokens", request.call_args.args[2])
+
+    @patch("llm.request")
+    def test_conversation_graph_endpoints(self, request):
+        item = dict(subject="City", relation="is", object="Seoul", quote="City: Seoul")
+        request.return_value = {"choices": [{"finish_reason": "stop",
+                                             "message": {"content": json.dumps([item])}}]}
+
+        def post(path, data):
+            body = json.dumps(data).encode()
+            handler = MemoryHandler.__new__(MemoryHandler)
+            handler.server = Mock(server_port=8768)
+            handler.command, handler.path = "POST", path
+            handler.headers = {"Host": "localhost:8768", "X-Editor": "1", "Content-Length": str(len(body))}
+            handler.rfile, handler.respond = io.BytesIO(body), Mock()
+            handler.do_POST()
+            handler.respond.assert_called_once()
+            return handler.respond.call_args.args
+
+        facts = [dict(item, turn=7, speaker="user")]
+        self.assertEqual(post("/graph-extract", dict(
+            turns=[dict(user="City: Seoul", assistant="OK")], first_turn=7, model="test",
+            provider="remote",
+        )), (dict(facts=facts, skipped=[]),))
+        self.assertEqual(request.call_args.args[0], dict(provider="local", model="test", reject_truncated=True))
+        self.assertEqual(post("/graph-merge", dict(facts=facts))[0]["facts"], facts)
+        self.assertEqual(post("/graph-merge", dict(facts=[None]))[1], 400)
+        request.assert_called_once()
 
     def test_demo(self):
         turns = parse(DEMO.read_text())

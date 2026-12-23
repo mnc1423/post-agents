@@ -72,6 +72,23 @@ click **Build graph**. Use **Try example** to inspect nodes, relationships, and 
 without a running model. **Find an entity** filters the graph to relationships connected to matching
 names. Try searching for `Billing` in the example to see who owns Invoice Matching.
 
+### Conversation graph API
+
+Memory Lab's local backend accepts paired `user` and `assistant` messages at
+`POST /graph-extract`. Send `turns`, a one-based `first_turn`, and a local `model` ID.
+Each request makes one model call and accepts up to 12,000 characters of message text.
+The response contains quote-backed `facts` with turn and speaker attribution, plus
+`skipped` records with reasons. Model relations can use up to four words and 40
+characters. Whole user-message lines in `Key: value` or `Key = value` form also
+produce facts, using the dictionary summary’s field rule. Use smaller chunks if the model runs out of context
+or truncates its reply.
+
+Send the combined `facts` to `POST /graph-merge` for deduplicated facts and compact
+text built from source quotes. Shared quotes appear once per turn, and the text
+marks superseded evidence as earlier when it supports only superseded facts.
+Later values supersede earlier ones for `is`, `scheduled_for`, and `located_at`. Both endpoints use the
+Memory Lab `X-Editor: 1` request header.
+
 ## Docker Compose
 <!-- The diagram shows the two Compose services, not the optional standalone build. -->
 
