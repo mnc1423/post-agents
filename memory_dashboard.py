@@ -101,7 +101,7 @@ class MemoryHandler(Handler):
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
                 if self.path == "/load-model":
-                    launcher.change(data["key"])
+                    launcher.change(data["key"], context=data.get("context", 4096))
                     return self.respond(dict(ok=True))
                 if self.path == "/unload-model":
                     launcher.change(None)

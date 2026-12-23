@@ -89,18 +89,52 @@ class ModelStartupTest(unittest.TestCase):
     def test_state_and_busy_during_load_then_success(self):
         load = self.start_load()
         self.assertEqual(self.submit(self.server.state).result(.5),
-                         dict(files=["model"], active=None, loading="model", enabled=True))
+                         dict(files=["model"], active=None, loading="model", context=None, enabled=True))
         with self.assertRaisesRegex(ValueError, "busy"):
             self.submit(self.server.change, "model").result(.5)
         self.release_probe.set()
         load.result(.5)
         self.assertEqual(self.server.state()["active"], "model")
+        self.assertEqual(self.server.state()["context"], 4096)
         self.assertIsNone(self.server.state()["loading"])
         self.server.change("model")
         local_models.subprocess.Popen.assert_called_once()
+        args = local_models.subprocess.Popen.call_args.args[0]
+        self.assertEqual(args[args.index("-c") + 1], "4096")
         self.assertTrue(local_models.subprocess.Popen.call_args.kwargs["start_new_session"])
         self.child.poll.return_value = 1
         self.assertIsNone(self.server.state()["active"])
+        self.assertIsNone(self.server.state()["context"])
+
+    def test_context_change_restarts_same_model(self):
+        self.release_probe.set()
+        self.server.change("model")
+        replacement = Mock()
+        replacement.poll.return_value = None
+        launch = local_models.subprocess.Popen
+        launch.return_value = replacement
+        self.server.change("model", context=8192)
+        self.assertEqual(launch.call_count, 2)
+        self.child.terminate.assert_called_once()
+        args = launch.call_args.args[0]
+        self.assertEqual(args[args.index("-c") + 1], "8192")
+        self.assertEqual(self.server.state()["context"], 8192)
+        self.server.change(None)
+        replacement.terminate.assert_called_once()
+        self.assertIsNone(self.server.state()["active"])
+        self.assertIsNone(self.server.state()["context"])
+
+    def test_invalid_context_leaves_running_model_alone(self):
+        self.release_probe.set()
+        self.server.change("model", context=512)
+        for value in (True, False, "4096", 4096.0, None, 511, 1048577):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "Context size"):
+                self.server.change("model", context=value)
+        self.child.terminate.assert_not_called()
+        local_models.subprocess.Popen.assert_called_once()
+        self.assertEqual(self.server.state(),
+                         dict(files=["model"], active="model", loading=None, context=512, enabled=True))
+        self.assertIsNone(self.server.operation)
 
     def cancel_load(self, unload):
         load = self.start_load()
@@ -115,6 +149,7 @@ class ModelStartupTest(unittest.TestCase):
         self.child.terminate.assert_called_once()
         self.child.wait.assert_called_once()
         self.assertIsNone(self.server.state()["active"])
+        self.assertIsNone(self.server.state()["context"])
         self.assertIsNone(self.server.state()["loading"])
 
     def test_cancel_during_load(self):
@@ -133,6 +168,7 @@ class ModelStartupTest(unittest.TestCase):
             self.server.change("model")
         self.child.wait.assert_called_once()
         self.assertIsNone(self.server.child)
+        self.assertIsNone(self.server.state()["context"])
         self.assertIsNone(self.server.state()["loading"])
 
     def test_disk_scan_does_not_hold_state_lock(self):

@@ -230,20 +230,21 @@ def model_routes(page, state):
 
 
 def reload_during_load(page):
-    state = dict(files=["test"], enabled=True, active=None, loading="test")
+    state = dict(files=["test"], enabled=True, active=None, loading="test", context=None)
     model_routes(page, state)
     page.goto("http://localhost:8768/")
     expect(page.locator("#serverStatus")).to_have_text("Loading test…")
     page.reload()
     expect(page.locator("#cancelModel")).to_be_enabled()
     expect(page.locator("#loadModel")).to_be_disabled()
-    state.update(active="test", loading=None)
+    expect(page.get_by_label("Context size")).to_be_disabled()
+    state.update(active="test", loading=None, context=8192)
     expect(page.locator("#model")).to_have_value("test")
     expect(page.locator("#build")).to_be_enabled()
 
 
 def cancel_from_starting_tab(page):
-    state = dict(files=["old", "test"], enabled=True, active="old", loading=None)
+    state = dict(files=["old", "test"], enabled=True, active="old", loading=None, context=4096)
     model_routes(page, state)
     pending = []
 
@@ -262,7 +263,7 @@ def cancel_from_starting_tab(page):
         page.click("#loadModel")
     page.click("#cancelModel")
     expect(page.locator("#serverStatus")).to_have_text("Cancelling…")
-    state.update(active=None, loading="test")
+    state.update(active=None, loading="test", context=None)
     expect(page.locator("#cancelModel")).to_be_hidden()
     expect(page.locator("#model")).to_have_value("")
     expect(page.locator("#model option")).to_have_text("No model running")
@@ -270,27 +271,61 @@ def cancel_from_starting_tab(page):
 
 
 def preserve_edit_during_background_load(page):
-    state = dict(files=["old", "test"], enabled=True, active="old", loading=None)
+    state = dict(files=["old", "test"], enabled=True, active="old", loading=None, context=4096)
     model_routes(page, state)
     page.goto("http://localhost:8768/")
     expect(page.locator("#run")).to_be_enabled()
-    state.update(active=None, loading="test")
+    field = page.get_by_label("Context size")
+    field.fill("16384")
+    state.update(active=None, loading="test", context=None)
     page.click("#refresh")
     expect(page.locator("#serverStatus")).to_have_text("Loading test…")
     page.fill("#editor", "Keep this edited context.")
     version = page.input_value("#variant")
-    state.update(active="test", loading=None)
+    state.update(active="test", loading=None, context=8192)
     expect(page.locator("#model")).to_have_value("test")
     expect(page.locator("#editor")).to_have_value("Keep this edited context.")
     expect(page.locator("#variant")).to_have_value(version)
     expect(page.locator("#variant option:checked")).to_contain_text("Edit")
+    expect(field).to_have_value("16384")
+    page.click("#refresh")
+    expect(field).to_have_value("8192")
+
+
+def load_model_context(page):
+    state = dict(files=["test"], enabled=True, active="test", loading=None, context=2048)
+    model_routes(page, state)
+
+    def load(route):
+        state["context"] = route.request.post_data_json["context"]
+        route.fulfill(json=dict(ok=True))
+
+    page.route("**/load-model", load)
+    sent = []
+    page.on("request", lambda request: sent.append(request.post_data_json)
+            if request.url.endswith("/load-model") else None)
+    page.goto("http://localhost:8768/")
+    field = page.get_by_label("Context size")
+    status = page.locator("#serverStatus")
+    expect(field).to_have_value("2048")
+    for value in ("", "511", "512.5", "1048577"):
+        field.fill(value)
+        page.click("#loadModel")
+        expect(status).to_contain_text("Context size must be an integer")
+        assert not sent, sent
+    field.fill("8192")
+    with page.expect_request("**/load-model") as request:
+        page.click("#loadModel")
+    assert request.value.post_data_json == dict(key="test", context=8192)
+    expect(status).to_have_text("Ready · 8,192 token context")
+    assert sent == [dict(key="test", context=8192)]
 
 
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         for check in (run, reload_during_load, cancel_from_starting_tab,
-                      preserve_edit_during_background_load):
+                      preserve_edit_during_background_load, load_model_context):
             page = browser.new_page()
             check(page)
             page.close()

@@ -10,6 +10,7 @@ label,summary{font-size:13px;font-weight:600}input,button,select,textarea,.uploa
 input,select{display:block;margin-top:4px;font-size:14px;font-weight:400}input{width:105px}button,summary,select,.upload{cursor:pointer}
 button,.upload{font-size:14px;font-weight:600}button:hover,.upload:hover{background:#eef3fe}button:disabled{opacity:.55;cursor:wait}
 nav button:hover{background:#34496b}nav select{max-width:min(100%,320px);color:#17253e;margin:0}nav button{background:transparent;border-color:#597090}
+#modelContext{color:#17253e;margin:0}
 #run{background:#284bc7;color:white;border:none;padding:13px 20px}#run:hover{background:#1838ac}
 #source{margin-right:auto;font-weight:600;overflow-wrap:anywhere}.controls{margin:15px 0;border-block:1px solid #e5eaf1;padding:14px 0}
 textarea{flex:1;min-width:220px;resize:vertical;padding:11px}#question{margin:6px 0}#preset{display:inline;margin:0 0 0 8px}
@@ -85,7 +86,8 @@ nav a:hover,nav a[aria-current=page]{background:#34496b;color:white}
 <a id="graphLink" href="#graph">Knowledge graph</a>
 Local model<select aria-label="Local model" id="model"></select><button id="refresh">Refresh</button></nav>
 <nav aria-label="Model server">
-<label for="diskModel">Downloaded GGUF</label><select id="diskModel"></select>
+<label for="diskModel">Downloaded GGUF</label><select id="diskModel" disabled></select>
+<label for="modelContext">Context size</label><input id="modelContext" type="number" min="512" max="1048576" step="1" value="4096" required disabled>
 <button id="loadModel" disabled>Load model</button><button id="unloadModel" disabled>Unload model</button>
 <button id="cancelModel" hidden disabled>Cancel</button>
 <span role="status" id="serverStatus">Checking models…</span></nav></header>
@@ -622,12 +624,12 @@ function renderModelControls(){
  const cancel=$('cancelModel')
  cancel.hidden=loading==null
  cancel.disabled=!!cancelState||cancel.hidden
- disk.disabled=$('loadModel').disabled=busy||!modelState.enabled||!modelState.files?.length||loading!=null
+ disk.disabled=$('modelContext').disabled=$('loadModel').disabled=busy||!modelState.enabled||!modelState.files?.length||loading!=null
  $('unloadModel').disabled=busy||!modelState.active||loading!=null
  const name=[...disk.options].find(option=>option.value===loading)?.text||loading?.split('/').pop()
  $('serverStatus').textContent=cancelState?'Cancelling…':loading!=null?'Loading '+name+'…':
   modelAction?'Unloading…':modelError||modelState.error||(!modelState.enabled?'Using a custom endpoint.':
-  modelState.active?($('model').value?'Ready':refreshOptions||fetchingOptions?'Checking models…':
+  modelState.active?($('model').value?`Ready · ${modelState.context.toLocaleString('en-US')} token context`:refreshOptions||fetchingOptions?'Checking models…':
    'Server unavailable. Try unloading and reloading.'):$('model').value?'External server running. Stop it before loading a download.':
   'Select a file and click Load model.')
 }
@@ -693,16 +695,23 @@ async function models(){
   return new Option(names.indexOf(name)===names.lastIndexOf(name)?name:key,key)
  }))
  if(files.includes(modelState.active||selected))disk.value=modelState.active||selected
+ if(modelState.active)$('modelContext').value=modelState.context
  if(!files.length)disk.add(new Option('No GGUF files found',''))
  renderModelControls()
 }
 async function changeModel(load){
  if(busy||modelState.loading)return
- const key=$('diskModel').value, unlock=lockControls()
+ const key=$('diskModel').value, field=$('modelContext')
+ if(load&&!field.validity.valid){
+  modelError='Context size must be an integer from 512 to 1048576.'
+  renderModelControls()
+  return
+ }
+ const unlock=lockControls()
  modelAction=load?{key}:{}
  modelError=undefined
  renderModelControls()
- const request=api(load?'load-model':'unload-model',{key})
+ const request=api(load?'load-model':'unload-model',load?{key,context:field.valueAsNumber}:{key})
  if(load)readModelState()
  try{await request}
  catch(e){modelError=e.message}

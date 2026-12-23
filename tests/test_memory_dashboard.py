@@ -13,6 +13,21 @@ from memory_dashboard import DEMO, HARBOR, MemoryHandler, compare, parse
 
 
 class MemoryDashboardTests(unittest.TestCase):
+    @patch("memory_dashboard.launcher")
+    def test_load_model_context(self, launcher):
+        for data, context in ((dict(key="test"), 4096), (dict(key="test", context=8192), 8192)):
+            with self.subTest(data=data):
+                body = json.dumps(data).encode()
+                handler = MemoryHandler.__new__(MemoryHandler)
+                handler.server = Mock(server_port=8768)
+                handler.command, handler.path = "POST", "/load-model"
+                handler.headers = {"Host": "localhost:8768", "X-Editor": "1", "Content-Length": str(len(body))}
+                handler.rfile, handler.respond = io.BytesIO(body), Mock()
+                handler.do_POST()
+                launcher.change.assert_called_once_with("test", context=context)
+                handler.respond.assert_called_once_with(dict(ok=True))
+                launcher.reset_mock()
+
     @patch("llm.request")
     def test_local_truncation_without_output_limit(self, request):
         request.return_value = {"choices": [{"finish_reason": "length", "message": {"content": "Partial"}}]}

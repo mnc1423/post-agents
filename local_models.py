@@ -34,7 +34,7 @@ class LocalServer:
         self.lock = threading.Condition()
         self.closing = False
         self.operation = self.loading = None
-        self.child = self.key = None
+        self.child = self.key = self.context = None
 
     def state(self):
         files = list(downloads())
@@ -43,14 +43,15 @@ class LocalServer:
             if self.child and (active is not None or self.operation is None) and self.child.poll() is not None:
                 active = None
                 if self.operation is None:
-                    self.child = self.key = None
+                    self.child = self.key = self.context = None
             return dict(files=files, active=active, loading=self.loading,
+                        context=self.context if active is not None else None,
                         enabled=llm.LOCAL_BASE in DEFAULTS)
 
     def _stop(self):
         with self.lock:
             child = self.child
-            self.child = self.key = None
+            self.child = self.key = self.context = None
         if child:
             child.terminate()
             try:
@@ -82,7 +83,9 @@ class LocalServer:
     def close(self):
         self._unload(closing=True)
 
-    def change(self, key):
+    def change(self, key, context=4096):
+        if type(context) is not int or not 512 <= context <= 1048576:
+            raise ValueError("Context size must be an integer from 512 to 1048576.")
         if key is None:
             return self._unload()
         with self.lock:
@@ -94,11 +97,11 @@ class LocalServer:
             self.loading = key
             previous = self.child
         try:
-            self._load(key, cancel)
+            self._load(key, context, cancel)
             with self.lock:
                 if cancel.is_set():
                     raise ValueError("Model startup was cancelled.")
-                self.key = key
+                self.key, self.context = key, context
                 self._finish()
         except BaseException:
             with self.lock:
@@ -115,13 +118,13 @@ class LocalServer:
                 raise ValueError("Model startup was cancelled.") from None
             raise
 
-    def _load(self, key, cancel):
+    def _load(self, key, context, cancel):
         if llm.LOCAL_BASE not in DEFAULTS:
             raise ValueError("Use the default local endpoint to launch models.")
         path = downloads().get(key)
         if not path:
             raise ValueError("Model unavailable. Refresh the list.")
-        if self.key == key and self.child.poll() is None:
+        if self.key == key and self.context == context and self.child.poll() is None:
             return
         home = Path.home()
         folder = home / ".local/llama-b13435"
@@ -144,7 +147,7 @@ class LocalServer:
             raise ValueError("Model startup was cancelled.")
         self.child = subprocess.Popen(
             [str(binary), "-m", str(path), "--host", "127.0.0.1", "--port", "1234",
-             "-c", "4096", "-np", "1", "-ngl", "auto", "--alias", alias, "--reasoning", "off",
+             "-c", str(context), "-np", "1", "-ngl", "auto", "--alias", alias, "--reasoning", "off",
              "--cors-origins", "http://127.0.0.1:1234,http://localhost:1234"],
             cwd=folder, env=env, start_new_session=True)
         deadline = time.monotonic() + 180
