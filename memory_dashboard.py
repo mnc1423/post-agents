@@ -128,16 +128,26 @@ class MemoryHandler(Handler):
     do_GET = do_POST = handle_request
 
 
-if __name__ == "__main__":
+def main():
     with ThreadingHTTPServer(("127.0.0.1", 8768), MemoryHandler) as server:
-        print("Open http://127.0.0.1:8768", flush=True)
-        def shutdown(signum, frame):
-            raise SystemExit
+        stopping = False
 
-        signal.signal(signal.SIGTERM, shutdown)
+        def shutdown(signum, frame):
+            nonlocal stopping
+            stopping = True
+
+        for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+            signum = getattr(signal, name, None)
+            if signum is not None and signal.getsignal(signum) != signal.SIG_IGN:
+                signal.signal(signum, shutdown)
+        print("Open http://127.0.0.1:8768", flush=True)
+        server.timeout = .2
         try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
+            while not stopping:
+                server.handle_request()
         finally:
             launcher.close()
+
+
+if __name__ == "__main__":
+    main()

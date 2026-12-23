@@ -87,6 +87,7 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <nav aria-label="Model server">
 <label for="diskModel">Downloaded GGUF</label><select id="diskModel"></select>
 <button id="loadModel" disabled>Load model</button><button id="unloadModel" disabled>Unload model</button>
+<button id="cancelModel" hidden disabled>Cancel</button>
 <span role="status" id="serverStatus">Checking models…</span></nav></header>
 <main><div id="comparePage"><h1>Conversation memory</h1><p>Ask the same question with the full history and a smaller selection. Each test starts from the same transcript.</p>
 <section><div class="row"><span id="source"></span><select id="dataset" aria-label="Conversation demo">
@@ -467,6 +468,8 @@ function ready(){
  $('generate').disabled=disabled||noMemory
  $('guidance').disabled=busy||noMemory
  $('editor').disabled=$('variant').disabled=busy||!preview||noMemory
+ renderModelControls()
+ refreshModelOptions()
 }
 function applyContext(){
  updateScope()
@@ -611,42 +614,125 @@ async function demo(){
  }catch(e){$('status').textContent=e.message}
 }
 $('dataset').onchange=demo
+let modelState={}, modelPoll, modelAction, modelRevision=0
+let cancelState, refreshOptions=false, fetchingOptions=false, modelError
+function renderModelControls(){
+ const disk=$('diskModel'), loading=modelState.loading??modelAction?.key
+ const cancel=$('cancelModel')
+ cancel.hidden=loading==null
+ cancel.disabled=!!cancelState||cancel.hidden
+ disk.disabled=$('loadModel').disabled=busy||!modelState.enabled||!modelState.files?.length||loading!=null
+ $('unloadModel').disabled=busy||!modelState.active||loading!=null
+ const name=[...disk.options].find(option=>option.value===loading)?.text||loading?.split('/').pop()
+ $('serverStatus').textContent=cancelState?'Cancelling…':loading!=null?'Loading '+name+'…':
+  modelAction?'Unloading…':modelError||modelState.error||(!modelState.enabled?'Using a custom endpoint.':
+  modelState.active?($('model').value?'Ready':refreshOptions||fetchingOptions?'Checking models…':
+   'Server unavailable. Try unloading and reloading.'):$('model').value?'External server running. Stop it before loading a download.':
+  'Select a file and click Load model.')
+}
+async function refreshModelOptions(){
+ if(busy||cancelState||modelState.loading||fetchingOptions||!refreshOptions)return
+ refreshOptions=false
+ fetchingOptions=true
+ const revision=modelRevision
+ const list=await api('models').catch(()=>[])
+ fetchingOptions=false
+ if(revision!==modelRevision||busy||cancelState){
+  refreshOptions=true
+  if(revision!==modelRevision)refreshModelOptions()
+  return
+ }
+ const select=$('model'), selected=select.value
+ select.replaceChildren(...list.map(m=>new Option(m,m)))
+ if(list.includes(selected))select.value=selected
+ if(!list.length)select.add(new Option('No model running',''))
+ ready()
+}
+function scheduleModelPoll(){
+ const delay=modelState.loading?2000:modelAction?.key?100:null
+ if(modelPoll!==undefined){
+  if(delay===null&&modelPoll!==null){clearTimeout(modelPoll);modelPoll=undefined}
+  return
+ }
+ if(delay!==null)modelPoll=setTimeout(async()=>{
+  modelPoll=null
+  await readModelState()
+  modelPoll=undefined
+  scheduleModelPoll()
+ },delay)
+}
+async function readModelState(refresh=false){
+ const revision=++modelRevision
+ let state
+ try{state=await api('downloads')}
+ catch(e){
+  if(revision!==modelRevision)return
+  if(refresh)modelState={...modelState,error:e.message}
+ }
+ if(revision!==modelRevision)return
+ if(state){
+  if(modelState.loading&&!state.loading)refreshOptions=true
+  modelState=state
+ }
+ if(refresh)refreshOptions=true
+ renderModelControls()
+ refreshModelOptions()
+ scheduleModelPoll()
+ // The load and cancel requests can reach the server in either order.
+ if(cancelState==='queued'&&modelState.loading&&
+    (!modelAction||modelState.loading===modelAction.key))cancelModel()
+}
 async function models(){
- const disk=$('diskModel'), status=$('serverStatus')
- const selected=disk.value
- const [list,state]=await Promise.all([api('models').catch(()=>[]),api('downloads').catch(error=>({error:error.message}))])
- $('model').replaceChildren(...list.map(m=>new Option(m,m)))
- if(!list.length)$('model').add(new Option('No model running',''))
- const files=state?.files||[]
+ modelError=undefined
+ await readModelState(true)
+ const disk=$('diskModel'), selected=disk.value, files=modelState.files||[]
  const names=files.map(key=>key.split('/').pop())
  disk.replaceChildren(...files.map((key,i)=>{
   const name=names[i]
   return new Option(names.indexOf(name)===names.lastIndexOf(name)?name:key,key)
  }))
- if(files.includes(state?.active||selected))disk.value=state.active||selected
+ if(files.includes(modelState.active||selected))disk.value=modelState.active||selected
  if(!files.length)disk.add(new Option('No GGUF files found',''))
- disk.disabled=$('loadModel').disabled=!state?.enabled||!files.length
- $('unloadModel').disabled=!state?.active
- status.textContent=state?.error?state.error:!state.enabled?'Using a custom endpoint.':
-  state.active?(list.length?'Ready':'Server unavailable. Try unloading and reloading.'):
-  list.length?'External server running. Stop it before loading a download.':'Select a file and click Load model.'
- if(usesModel())update()
- else{clearAnswers();ready()}
+ renderModelControls()
 }
 async function changeModel(load){
- const unlock=lockControls()
- $('serverStatus').textContent=load?'Loading '+$('diskModel').selectedOptions[0].text+'…':'Unloading…'
- let error
- try{
-  await api(load?'load-model':'unload-model',{key:$('diskModel').value})
- }catch(e){error=e.message}
- finally{unlock()}
- memoryCache.clear()
- await models()
- if(error)$('serverStatus').textContent=error
+ if(busy||modelState.loading)return
+ const key=$('diskModel').value, unlock=lockControls()
+ modelAction=load?{key}:{}
+ modelError=undefined
+ renderModelControls()
+ const request=api(load?'load-model':'unload-model',{key})
+ if(load)readModelState()
+ try{await request}
+ catch(e){modelError=e.message}
+ finally{
+  if(cancelState==='queued')cancelState=undefined
+  modelAction=undefined
+  scheduleModelPoll()
+  memoryCache.clear()
+  refreshOptions=true
+  await readModelState()
+  unlock()
+ }
+}
+async function cancelModel(){
+ cancelState='sending'
+ renderModelControls()
+ try{await api('unload-model',{})}
+ catch(e){modelError=e.message}
+ finally{
+  // The load may have finished just before the cancel arrived.
+  await readModelState(true)
+  cancelState=undefined
+  ready()
+ }
 }
 $('loadModel').onclick=()=>changeModel(true)
 $('unloadModel').onclick=()=>changeModel(false)
+$('cancelModel').onclick=()=>{
+ if(modelState.loading)cancelModel()
+ else{cancelState='queued';renderModelControls()}
+}
 function previewFor(prompt){
  const {windowOn,dictOn,keepAll,useBudget}=strategy()
  // With no bounded memory, reserve just enough space for the required question.

@@ -31,84 +31,131 @@ def downloads():
 
 class LocalServer:
     def __init__(self):
-        self.lock = threading.Lock()
-        self.closing = threading.Event()
+        self.lock = threading.Condition()
+        self.closing = False
+        self.operation = self.loading = None
         self.child = self.key = None
 
     def state(self):
+        files = list(downloads())
         with self.lock:
-            if self.child and self.child.poll() is not None:
-                self.child = self.key = None
-            return dict(files=list(downloads()), active=self.key,
+            active = self.key
+            if self.child and (active is not None or self.operation is None) and self.child.poll() is not None:
+                active = None
+                if self.operation is None:
+                    self.child = self.key = None
+            return dict(files=files, active=active, loading=self.loading,
                         enabled=llm.LOCAL_BASE in DEFAULTS)
 
     def _stop(self):
-        if self.child:
-            self.child.terminate()
-            try:
-                self.child.wait(timeout=8)
-            except subprocess.TimeoutExpired:
-                self.child.kill()
-                self.child.wait()
+        with self.lock:
+            child = self.child
             self.child = self.key = None
+        if child:
+            child.terminate()
+            try:
+                child.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+
+    def _finish(self):
+        self.operation = self.loading = None
+        self.lock.notify_all()
+
+    def _unload(self, closing=False):
+        with self.lock:
+            self.closing |= closing
+            operation = self.operation
+            if operation is not None:
+                operation.set()
+                # Wait for this operation even if a new one starts before we wake.
+                self.lock.wait_for(lambda: self.operation is not operation)
+                return
+            self.operation = threading.Event()
+        try:
+            self._stop()
+        finally:
+            with self.lock:
+                self._finish()
 
     def close(self):
-        self.closing.set()
-        with self.lock:
-            self._stop()
+        self._unload(closing=True)
 
     def change(self, key):
-        if not self.lock.acquire(blocking=False):
-            raise ValueError("Model controls are busy. Refresh and try again.")
-        try:
-            if self.closing.is_set():
+        if key is None:
+            return self._unload()
+        with self.lock:
+            if self.closing:
                 raise ValueError("Dashboard is shutting down.")
-            if key is None:
-                self._stop()
-                return
-            if llm.LOCAL_BASE not in DEFAULTS:
-                raise ValueError("Use the default local endpoint to launch models.")
-            path = downloads().get(key)
-            if not path:
-                raise ValueError("Model unavailable. Refresh the list.")
-            if self.key == key and self.child.poll() is None:
-                return
-            home = Path.home()
-            folder = home / ".local/llama-b13435"
-            binary = folder / "llama-server"
-            if not os.access(binary, os.X_OK):
-                raise ValueError(f"Missing executable {binary}")
-            self._stop()
-            with socket.socket() as probe:
-                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                try:
-                    probe.bind(("127.0.0.1", 1234))
-                except OSError as exc:
-                    raise ValueError("Port 1234 is busy. Stop the external server first.") from exc
-            libs = [folder, folder / "runtime/nvidia/cu13/lib",
-                    home / "miniconda3/envs/qwen-vllm/lib/python3.13/site-packages/nvidia/cu13/lib",
-                    "/usr/lib/wsl/lib"]
-            env = dict(os.environ, LD_LIBRARY_PATH=":".join(map(str, libs)))
-            alias = "Qwen3.5-9B" if path.name == "Qwen3.5-9B-Q4_K_M.gguf" else path.stem
-            self.child = subprocess.Popen(
-                [str(binary), "-m", str(path), "--host", "127.0.0.1", "--port", "1234",
-                 "-c", "4096", "-np", "1", "-ngl", "auto", "--alias", alias, "--reasoning", "off",
-                 "--cors-origins", "http://127.0.0.1:1234,http://localhost:1234"],
-                cwd=folder, env=env, start_new_session=True)
+            if self.operation is not None:
+                raise ValueError("Model controls are busy. Refresh and try again.")
+            self.operation = cancel = threading.Event()
+            self.loading = key
+            previous = self.child
+        try:
+            self._load(key, cancel)
+            with self.lock:
+                if cancel.is_set():
+                    raise ValueError("Model startup was cancelled.")
+                self.key = key
+                self._finish()
+        except BaseException:
+            with self.lock:
+                if not cancel.is_set() and self.child is previous:
+                    self._finish()
+                    raise
             try:
-                deadline = time.monotonic() + 180
-                while time.monotonic() < deadline and not self.closing.wait(.4):
-                    if self.child.poll() is not None:
-                        raise ValueError("llama-server exited. Check the dashboard terminal for details.")
-                    try:
-                        if alias in llm.models(dict(provider="local")):
-                            self.key = key
-                            return
-                    except (ValueError, OSError, KeyError):
-                        pass
-                raise ValueError("Model startup timed out or was cancelled.")
-            except BaseException:
                 self._stop()
-                raise
-        finally:
-            self.lock.release()
+            finally:
+                with self.lock:
+                    cancelled = cancel.is_set()
+                    self._finish()
+            if cancelled:
+                raise ValueError("Model startup was cancelled.") from None
+            raise
+
+    def _load(self, key, cancel):
+        if llm.LOCAL_BASE not in DEFAULTS:
+            raise ValueError("Use the default local endpoint to launch models.")
+        path = downloads().get(key)
+        if not path:
+            raise ValueError("Model unavailable. Refresh the list.")
+        if self.key == key and self.child.poll() is None:
+            return
+        home = Path.home()
+        folder = home / ".local/llama-b13435"
+        binary = folder / "llama-server"
+        if not os.access(binary, os.X_OK):
+            raise ValueError(f"Missing executable {binary}")
+        self._stop()
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind(("127.0.0.1", 1234))
+            except OSError as exc:
+                raise ValueError("Port 1234 is busy. Stop the external server first.") from exc
+        libs = [folder, folder / "runtime/nvidia/cu13/lib",
+                home / "miniconda3/envs/qwen-vllm/lib/python3.13/site-packages/nvidia/cu13/lib",
+                "/usr/lib/wsl/lib"]
+        env = dict(os.environ, LD_LIBRARY_PATH=":".join(map(str, libs)))
+        alias = "Qwen3.5-9B" if path.name == "Qwen3.5-9B-Q4_K_M.gguf" else path.stem
+        if cancel.is_set():
+            raise ValueError("Model startup was cancelled.")
+        self.child = subprocess.Popen(
+            [str(binary), "-m", str(path), "--host", "127.0.0.1", "--port", "1234",
+             "-c", "4096", "-np", "1", "-ngl", "auto", "--alias", alias, "--reasoning", "off",
+             "--cors-origins", "http://127.0.0.1:1234,http://localhost:1234"],
+            cwd=folder, env=env, start_new_session=True)
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline and not cancel.is_set():
+            if self.child.poll() is not None:
+                raise ValueError("llama-server exited. Check the dashboard terminal for details.")
+            try:
+                ready = alias in llm.models(dict(provider="local"))
+            except (ValueError, OSError, KeyError):
+                ready = False
+            if ready and self.child.poll() is None:
+                return
+            cancel.wait(.4)
+        raise ValueError("Model startup timed out.")

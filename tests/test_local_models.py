@@ -1,7 +1,9 @@
 import tempfile
 import unittest
+from concurrent.futures import Future
+from threading import Event, Thread
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import local_models
 
@@ -39,3 +41,155 @@ class LocalModelsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "busy"):
             local_models.LocalServer().change("model")
         launch.assert_not_called()
+
+
+class ModelStartupTest(unittest.TestCase):
+    def setUp(self):
+        self.server = local_models.LocalServer()
+        self.child = Mock()
+        self.child.poll.return_value = None
+        self.release_probe = Event()
+        self.probing = Event()
+        for target, value in (
+            ("llm.LOCAL_BASE", local_models.DEFAULTS[0]),
+            ("downloads", Mock(return_value={"model": Path("model.gguf")})),
+            ("os.access", Mock(return_value=True)),
+            ("socket.socket", MagicMock()),
+            ("subprocess.Popen", Mock(return_value=self.child)),
+            ("llm.models", Mock(side_effect=self.probe)),
+        ):
+            mock = patch("local_models." + target, value)
+            mock.start()
+            self.addCleanup(mock.stop)
+        self.addCleanup(self.server.close)
+        self.addCleanup(self.release_probe.set)
+
+    def probe(self, options):
+        self.probing.set()
+        self.release_probe.wait(2)
+        return ["model"]
+
+    def submit(self, call, *args):
+        result = Future()
+
+        def run():
+            try:
+                result.set_result(call(*args))
+            except BaseException as exc:
+                result.set_exception(exc)
+
+        Thread(target=run, daemon=True).start()
+        return result
+
+    def start_load(self):
+        load = self.submit(self.server.change, "model")
+        self.assertTrue(self.probing.wait(.5))
+        return load
+
+    def test_state_and_busy_during_load_then_success(self):
+        load = self.start_load()
+        self.assertEqual(self.submit(self.server.state).result(.5),
+                         dict(files=["model"], active=None, loading="model", enabled=True))
+        with self.assertRaisesRegex(ValueError, "busy"):
+            self.submit(self.server.change, "model").result(.5)
+        self.release_probe.set()
+        load.result(.5)
+        self.assertEqual(self.server.state()["active"], "model")
+        self.assertIsNone(self.server.state()["loading"])
+        self.server.change("model")
+        local_models.subprocess.Popen.assert_called_once()
+        self.assertTrue(local_models.subprocess.Popen.call_args.kwargs["start_new_session"])
+        self.child.poll.return_value = 1
+        self.assertIsNone(self.server.state()["active"])
+
+    def cancel_load(self, unload):
+        load = self.start_load()
+        operation = self.server.operation
+        stop = self.submit(unload)
+        self.assertTrue(operation.wait(.5))
+        self.assertFalse(stop.done())
+        self.release_probe.set()
+        stop.result(.5)
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            load.result(.5)
+        self.child.terminate.assert_called_once()
+        self.child.wait.assert_called_once()
+        self.assertIsNone(self.server.state()["active"])
+        self.assertIsNone(self.server.state()["loading"])
+
+    def test_cancel_during_load(self):
+        self.cancel_load(lambda: self.server.change(None))
+        self.server.change("model")
+        self.assertEqual(self.server.state()["active"], "model")
+
+    def test_close_during_load(self):
+        self.cancel_load(self.server.close)
+        with self.assertRaisesRegex(ValueError, "shutting down"):
+            self.server.change("model")
+
+    def test_child_crashes_during_startup(self):
+        self.child.poll.return_value = 1
+        with self.assertRaisesRegex(ValueError, "exited"):
+            self.server.change("model")
+        self.child.wait.assert_called_once()
+        self.assertIsNone(self.server.child)
+        self.assertIsNone(self.server.state()["loading"])
+
+    def test_disk_scan_does_not_hold_state_lock(self):
+        scanning, release = Event(), Event()
+        files = local_models.downloads.return_value
+
+        def scan():
+            scanning.set()
+            release.wait(2)
+            return files
+
+        local_models.downloads.side_effect = lambda: scan() if not scanning.is_set() else files
+        state = self.submit(self.server.state)
+        try:
+            self.assertTrue(scanning.wait(.5))
+            self.release_probe.set()
+            self.submit(self.server.change, "model").result(.5)
+        finally:
+            release.set()
+            state.result(.5)
+
+    def test_state_and_busy_during_stop(self):
+        self.server.child, self.server.key = self.child, "model"
+        waiting, release = Event(), Event()
+
+        def wait(timeout):
+            waiting.set()
+            release.wait(2)
+
+        self.child.wait.side_effect = wait
+        stop = self.submit(self.server.change, None)
+        try:
+            self.assertTrue(waiting.wait(.5))
+            self.assertIsNone(self.submit(self.server.state).result(.5)["active"])
+            with self.assertRaisesRegex(ValueError, "busy"):
+                self.submit(self.server.change, "model").result(.5)
+        finally:
+            release.set()
+            stop.result(.5)
+
+    def test_cancel_before_popen(self):
+        binding, release = Event(), Event()
+
+        def bind(address):
+            binding.set()
+            release.wait(2)
+
+        local_models.socket.socket.return_value.__enter__.return_value.bind.side_effect = bind
+        load = self.submit(self.server.change, "model")
+        try:
+            self.assertTrue(binding.wait(.5))
+            operation = self.server.operation
+            stop = self.submit(self.server.change, None)
+            self.assertTrue(operation.wait(.5))
+        finally:
+            release.set()
+        stop.result(.5)
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            load.result(.5)
+        local_models.subprocess.Popen.assert_not_called()

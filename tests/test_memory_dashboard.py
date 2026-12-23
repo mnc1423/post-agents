@@ -1,4 +1,10 @@
+import select
+import signal
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from memory_dashboard import DEMO, HARBOR, compare, parse
 
@@ -69,3 +75,68 @@ class MemoryDashboardTests(unittest.TestCase):
         facts["keep_all"] = "false"
         with self.assertRaises(ValueError):
             compare(data)
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP"), "SIGHUP is unavailable")
+    def test_sighup_runs_cleanup_despite_repeated_signals(self):
+        self.check_signal_cleanup()
+
+    @unittest.skipUnless(hasattr(signal, "SIGHUP"), "SIGHUP is unavailable")
+    def test_inherited_ignored_sighup_stays_ignored(self):
+        self.check_signal_cleanup(ignore_hup=True)
+
+    def check_signal_cleanup(self, ignore_hup=False):
+        script = """
+import signal
+import sys
+import time
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+import memory_dashboard as dashboard
+
+class Launcher:
+    def close(self):
+        print("cleanup started", flush=True)
+        sys.stdin.readline()
+        Path(sys.argv[1]).touch()
+
+dashboard.launcher = Launcher()
+with patch.object(dashboard, "ThreadingHTTPServer", return_value=MagicMock()) as server:
+    def handle_request():
+        if sys.argv[2] == "True":
+            assert signal.getsignal(signal.SIGHUP) == signal.SIG_IGN
+        time.sleep(.02)
+
+    server.return_value.__enter__.return_value.handle_request.side_effect = handle_request
+    dashboard.main()
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            marker = Path(folder) / "closed"
+            args = [sys.executable, "-c", script, str(marker), str(ignore_hup)]
+            if ignore_hup:
+                args = [sys.executable, "-c", """
+import os
+import signal
+import sys
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+os.execv(sys.executable, sys.argv[1:])
+""", *args]
+            with subprocess.Popen(args,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as proc:
+                try:
+                    self.assertTrue(select.select([proc.stdout], [], [], 2)[0])
+                    self.assertTrue(proc.stdout.readline().startswith("Open "))
+                    proc.send_signal(signal.SIGHUP)
+                    if ignore_hup:
+                        self.assertFalse(select.select([proc.stdout], [], [], .1)[0])
+                        proc.send_signal(signal.SIGTERM)
+                    self.assertTrue(select.select([proc.stdout], [], [], 2)[0])
+                    self.assertEqual(proc.stdout.readline().strip(), "cleanup started")
+                    for signum in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
+                        proc.send_signal(signum)
+                    proc.stdin.write("\n")
+                    proc.stdin.flush()
+                    self.assertEqual(proc.wait(timeout=2), 0)
+                    self.assertTrue(marker.exists())
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()

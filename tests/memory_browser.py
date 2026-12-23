@@ -148,8 +148,76 @@ def run(page):
     assert not errors, errors
 
 
+def model_routes(page, state):
+    page.route("**/*", respond)
+    page.route("**/downloads", lambda route: route.fulfill(json=state))
+    page.route("**/models", lambda route: route.fulfill(
+        json=[state["active"]] if state["active"] else []))
+
+
+def reload_during_load(page):
+    state = dict(files=["test"], enabled=True, active=None, loading="test")
+    model_routes(page, state)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#serverStatus")).to_have_text("Loading test…")
+    page.reload()
+    expect(page.locator("#cancelModel")).to_be_enabled()
+    expect(page.locator("#loadModel")).to_be_disabled()
+    state.update(active="test", loading=None)
+    expect(page.locator("#model")).to_have_value("test")
+    expect(page.locator("#build")).to_be_enabled()
+
+
+def cancel_from_starting_tab(page):
+    state = dict(files=["old", "test"], enabled=True, active="old", loading=None)
+    model_routes(page, state)
+    pending = []
+
+    def unload(route):
+        assert state["loading"] == "test"
+        state.update(active=None, loading=None)
+        pending.pop().fulfill(status=400, json=dict(error="Model startup was cancelled."))
+        route.fulfill(json=dict(ok=True))
+
+    page.route("**/load-model", pending.append)
+    page.route("**/unload-model", unload)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#model")).to_have_value("old")
+    page.select_option("#diskModel", "test")
+    with page.expect_request("**/load-model"):
+        page.click("#loadModel")
+    page.click("#cancelModel")
+    expect(page.locator("#serverStatus")).to_have_text("Cancelling…")
+    state.update(active=None, loading="test")
+    expect(page.locator("#cancelModel")).to_be_hidden()
+    expect(page.locator("#model")).to_have_value("")
+    expect(page.locator("#model option")).to_have_text("No model running")
+    expect(page.locator("#loadModel")).to_be_enabled()
+
+
+def preserve_edit_during_background_load(page):
+    state = dict(files=["old", "test"], enabled=True, active="old", loading=None)
+    model_routes(page, state)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#run")).to_be_enabled()
+    state.update(active=None, loading="test")
+    page.click("#refresh")
+    expect(page.locator("#serverStatus")).to_have_text("Loading test…")
+    page.fill("#editor", "Keep this edited context.")
+    version = page.input_value("#variant")
+    state.update(active="test", loading=None)
+    expect(page.locator("#model")).to_have_value("test")
+    expect(page.locator("#editor")).to_have_value("Keep this edited context.")
+    expect(page.locator("#variant")).to_have_value(version)
+    expect(page.locator("#variant option:checked")).to_contain_text("Edit")
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        run(browser.new_page())
+        for check in (run, reload_during_load, cancel_from_starting_tab,
+                      preserve_edit_during_background_load):
+            page = browser.new_page()
+            check(page)
+            page.close()
         browser.close()
