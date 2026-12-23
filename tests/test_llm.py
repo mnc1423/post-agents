@@ -105,6 +105,45 @@ class GenerationTests(unittest.TestCase):
         connection.assert_called_once_with("127.0.0.1",12345,timeout=12)
         self.assertNotIn("Authorization",conn.request.call_args.args[-1])
 
+    @patch("http.client.HTTPConnection")
+    def test_local_http_error(self, connection):
+        reply = connection.return_value.getresponse.return_value
+        reply.status = 400
+        generic = "Model server returned HTTP 400. Check the endpoint and model."
+        for body, detail in (
+            (b'{"error":{"message":"Prompt exceeds context size"}}', "Prompt exceeds context size"),
+            (br'{"error":" model\n\u0000\t unavailable "}', "model unavailable"),
+            (b'{"error":', ""),
+            (b'{"error":{"message":[]}}', ""),
+            (b'[]', ""),
+            (b'', ""),
+            (b'{"error":"' + b'x' * 1000 + b'"}', "x" * 299 + "…"),
+        ):
+            with self.subTest(detail=detail):
+                reply.read.return_value = body
+                with self.assertRaises(ValueError) as error:
+                    llm.models(dict(provider="local"))
+                self.assertEqual(str(error.exception), generic + (f" {detail}" if detail else ""))
+                reply.read.assert_called_with(8192)
+
+    @patch("http.client.HTTPSConnection")
+    def test_remote_http_error_ignores_body(self, connection):
+        reply = connection.return_value.getresponse.return_value
+        reply.status = 400
+        reply.read.return_value = b'{"error":"echoed-secret"}'
+        with self.assertRaises(ValueError) as error:
+            llm.models(dict(provider="api", key="echoed-secret"))
+        self.assertEqual(str(error.exception),
+                         "Model server returned HTTP 400. Check the endpoint, model and credentials.")
+        reply.read.assert_not_called()
+
+    @patch("llm.request")
+    def test_editor_returns_truncated_local_reply(self, request):
+        request.return_value = {"choices": [{"finish_reason": "length", "message": {"content": "Partial"}}]}
+        options = dict(provider="local", model="test")
+        result = generate_post(dict(llm=options, prompt="Hi", review=False, chain=load()))
+        self.assertEqual(result["draft"], "Partial")
+
     @patch("llm.request")
     def test_local_memory_output_limit(self, request):
         request.return_value = {"choices": [{"message": {"content": "summary"}}]}

@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
 API_BASE = os.getenv("API_BASE_URL","https://api.openai.com/v1").rstrip("/")
@@ -17,6 +18,22 @@ BASES = {
 }
 KEYS = {"api": "API_KEY", "gemini": "GEMINI_API_KEY", "claude": "ANTHROPIC_API_KEY",
         "huggingface": "HF_TOKEN"}
+
+
+def local_error_detail(result):
+    try:
+        body = json.loads(result.read(8192))
+    except (ValueError, TypeError, RecursionError, OSError, http.client.HTTPException):
+        return ""
+    error = body.get("error") if isinstance(body, dict) else None
+    message = error.get("message") if isinstance(error, dict) else error
+    if not isinstance(message, str):
+        return ""
+    message = " ".join("".join(" " if unicodedata.category(char).startswith("C") else char
+                               for char in message).split())
+    return message if len(message) <= 300 else message[:299].rstrip() + "…"
+
+
 def request(options, path, payload=None):
     provider = options["provider"]
     body = json.dumps(payload).encode() if payload else None
@@ -52,7 +69,11 @@ def request(options, path, payload=None):
             conn.request("POST" if body else "GET", url.path+path, body, headers)
             result = conn.getresponse()
             if result.status != 200:
-                raise ValueError(f"Model server returned HTTP {result.status}. Check the endpoint, model and credentials.")
+                error = f"Model server returned HTTP {result.status}."
+                if provider == "local":
+                    detail = local_error_detail(result)
+                    raise ValueError(f"{error} Check the endpoint and model." + (f" {detail}" if detail else ""))
+                raise ValueError(f"{error} Check the endpoint, model and credentials.")
             response = result.read()
         finally:
             conn.close()
@@ -103,8 +124,10 @@ def complete(options, prompt, system=""):
         choices = request(options, "/chat/completions", payload)["choices"]
         if not choices:
             raise ValueError("No completion returned.")
-        if provider == "local" and "max_tokens" in options and choices[0].get("finish_reason") == "length":
-            raise ValueError("The model truncated its response. Increase the output limit or shorten the input.")
+        if (provider == "local" and (options.get("reject_truncated") or "max_tokens" in options)
+                and choices[0].get("finish_reason") == "length"):
+            raise ValueError("The model truncated its response. Shorten the input, use a larger context window, "
+                             "or increase the output limit if one is set.")
         message = choices[0]["message"]
         text = message.get("content")
     if not isinstance(text, str) or not text.strip():

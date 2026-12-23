@@ -116,7 +116,7 @@ class MemoryHandler(Handler):
                     return self.respond(compare(data))
                 if self.path == "/answer":
                     start = perf_counter()
-                    options = dict(provider="local", model=data["model"])
+                    options = dict(provider="local", model=data["model"], reject_truncated=True)
                     if "max_tokens" in data:
                         options["max_tokens"] = data["max_tokens"]
                     answer = llm.complete(options, data["prompt"])

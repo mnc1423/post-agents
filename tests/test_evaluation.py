@@ -6,6 +6,18 @@ from evaluation import evaluate, questions
 
 
 class EvaluationTests(unittest.TestCase):
+    @patch("llm.request")
+    def test_local_truncation_in_each_action(self, request):
+        request.return_value = {"choices": [{"finish_reason": "length", "message": {"content": "Partial"}}]}
+        options = dict(provider="local", model="test")
+        for data in (
+            dict(action="questions", source="City: Seoul", count=1, difficulty="easy"),
+            dict(action="answer", prompt="Which city?"),
+            dict(action="grade", question="Which city?", expected="Seoul", answer="Paris"),
+        ):
+            with self.subTest(action=data["action"]), self.assertRaisesRegex(ValueError, "truncated"):
+                evaluate(data, options)
+
     @patch("evaluation.llm.complete")
     def test_generation_uses_original_and_checks_evidence(self, complete):
         item = dict(question="Which city?", expected="Seoul", quote="City: Seoul")

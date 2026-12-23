@@ -362,6 +362,8 @@ local model (default `http://127.0.0.1:1234/v1`, configurable via `LOCAL_BASE_UR
 The answers never enter the history. Token counts are estimates. If the full
 prompt exceeds the model context, lower the turn cutoff. This dashboard runs
 independently of the editor and does not change its settings.
+Memory Lab reports truncated local model responses as errors, including when
+no output cap is set. Local server errors include the server's message when available.
 
 In **Optimized context**, edit the text directly or enter preservation instructions
 and click **Generate new context**. Generation sends the full selected transcript

@@ -1,3 +1,5 @@
+import io
+import json
 import select
 import signal
 import subprocess
@@ -5,11 +7,32 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
-from memory_dashboard import DEMO, HARBOR, compare, parse
+from memory_dashboard import DEMO, HARBOR, MemoryHandler, compare, parse
 
 
 class MemoryDashboardTests(unittest.TestCase):
+    @patch("llm.request")
+    def test_local_truncation_without_output_limit(self, request):
+        request.return_value = {"choices": [{"finish_reason": "length", "message": {"content": "Partial"}}]}
+        for path, data in (
+            ("/answer", dict(model="test", prompt="Which city?")),
+            ("/graph", dict(model="test", files=[dict(name="source.txt", text="City: Seoul")])),
+        ):
+            with self.subTest(path=path):
+                body = json.dumps(data).encode()
+                handler = MemoryHandler.__new__(MemoryHandler)
+                handler.server = Mock(server_port=8768)
+                handler.command, handler.path = "POST", path
+                handler.headers = {"Host": "localhost:8768", "X-Editor": "1", "Content-Length": str(len(body))}
+                handler.rfile, handler.respond = io.BytesIO(body), Mock()
+                handler.do_POST()
+                response, status = handler.respond.call_args.args
+                self.assertEqual(status, 400)
+                self.assertIn("truncated", response["error"])
+                self.assertNotIn("max_tokens", request.call_args.args[2])
+
     def test_demo(self):
         turns = parse(DEMO.read_text())
         self.assertEqual(len(turns), 22)
