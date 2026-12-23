@@ -116,6 +116,11 @@ def complete(options, prompt, system=""):
         messages = [{"role":"system", "content":system}] if system else []
         messages.append({"role":"user","content":prompt})
         payload = dict(model=model, messages=messages, stream=False)
+        if provider == "local" and options.get("temperature") is not None:
+            temperature = options["temperature"]
+            if type(temperature) not in (int, float) or not 0 <= temperature <= 2:
+                raise ValueError("Temperature must be a number between 0 and 2.")
+            payload["temperature"] = temperature
         if provider == "local" and options.get("max_tokens") is not None:
             limit = options["max_tokens"]
             if type(limit) is not int or limit < 1:

@@ -880,7 +880,7 @@ $('run').onclick=async()=>{
   const area=$(id+'Answer')
   area.textContent='Generating…'
   try{
-   const result=await api('answer',{model,prompt:preview[id]})
+   const result=await api('evaluate',{action:'answer',llm:{provider:'local',model},prompt:preview[id]})
    area.textContent=result.answer+'\n\n'+result.seconds+' s';ok++
   }catch(e){area.textContent=e.message}
  }
@@ -965,7 +965,8 @@ document.addEventListener('DOMContentLoaded',()=>{
    const questionAware=usesModel()&&$('variant').selectedIndex<=0&&$('focused').checked
    snapshot={version:1,source:ctx.name,turn:ctx.turn,model:llm.model,questionAware,contexts:[]}
    const byText=new Map()
-   report={source:ctx.name,provider:llm.provider,model:llm.model,total:items.length,rows:[]}
+   report={source:ctx.name,provider:llm.provider,model:llm.model,total:items.length,
+    settings:{temperature:0,order:'alternating'},rows:[]}
    if(usesModel()&&$('variant').selectedIndex<=0){
     report.memory=buildOptions('')
     report.memory.questionAware=$('focused').checked
@@ -973,6 +974,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    }
    startResults(report)
    $('stop').hidden=false
+   let tested=0
    for(const test of items){
     if(stop)break
     const {question,expected}=test
@@ -988,7 +990,12 @@ document.addEventListener('DOMContentLoaded',()=>{
       else for(const key of ['calls','seconds','input','output'])report.construction[key]+=row.build[key]
      }
      status.textContent='Testing '+report.rows.length+' of '+items.length+' · '+question
-     for(const side of ['original','optimized']){
+     const order=tested%2?['optimized','original']:sides
+     if(!stop){
+      row.first=order[0]
+      tested++
+     }
+     for(const side of order){
       if(stop)break
       const prompt=prompts[side]
       if(side==='optimized'){

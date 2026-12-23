@@ -145,6 +145,38 @@ class GenerationTests(unittest.TestCase):
         self.assertEqual(result["draft"], "Partial")
 
     @patch("llm.request")
+    def test_local_temperature(self, request):
+        request.return_value = {"choices": [{"message": {"content": "Hi"}}]}
+        options = dict(provider="local", model="test")
+        for extra in ({}, {"temperature": None}):
+            llm.complete(dict(options, **extra), "Hi")
+            self.assertEqual(request.call_args.args[2],
+                             dict(model="test", messages=[{"role":"user","content":"Hi"}], stream=False))
+        for temperature in (0, 0.5, 2):
+            llm.complete(dict(options, temperature=temperature), "Hi")
+            self.assertEqual(request.call_args.args[2]["temperature"], temperature)
+        request.reset_mock()
+        for temperature in (False, True, float("nan"), float("inf"), -0.1, 2.1, "0"):
+            with self.subTest(temperature=temperature), self.assertRaisesRegex(ValueError, "Temperature"):
+                llm.complete(dict(options, temperature=temperature), "Hi")
+        request.assert_not_called()
+
+    @patch("llm.request")
+    def test_remote_temperature_is_ignored(self, request):
+        request.return_value = {
+            "choices": [{"message": {"content": "Hi"}}],
+            "candidates": [{"content": {"parts": [{"text": "Hi"}]}}],
+            "content": [{"type": "text", "text": "Hi"}],
+        }
+        for provider in ("api", "huggingface", "gemini", "claude"):
+            with self.subTest(provider=provider):
+                options = dict(provider=provider, model="test")
+                llm.complete(options, "Hi")
+                default = request.call_args.args[2]
+                llm.complete(dict(options, temperature=False), "Hi")
+                self.assertEqual(request.call_args.args[2], default)
+
+    @patch("llm.request")
     def test_local_memory_output_limit(self, request):
         request.return_value = {"choices": [{"message": {"content": "summary"}}]}
         options = dict(provider="local", model="test", max_tokens=512)

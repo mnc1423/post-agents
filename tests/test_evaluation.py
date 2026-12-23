@@ -24,11 +24,13 @@ class EvaluationTests(unittest.TestCase):
         source = "City:\r\n  Seoul"
         complete.return_value = json.dumps([{}, dict(item, quote="city: Seoul"), item,
                                              dict(item, question="which  CITY?")])
-        result = evaluate(dict(action="questions", source=source, count=4, difficulty="easy"), {})
+        result = evaluate(dict(action="questions", source=source, count=4, difficulty="easy",
+                               temperature=1, llm=dict(temperature=2)), dict(temperature=2))
         self.assertEqual(result, dict(questions=[dict(item, quote=source)], dropped=[
             "missing question, reference or quote", "unsupported quote", "duplicate question",
         ]))
         self.assertEqual(json.loads(complete.call_args.args[1]), {"source": source})
+        self.assertNotIn("temperature", complete.call_args.args[0])
 
     @patch("evaluation.llm.complete")
     def test_question_count_and_invalid_batches(self, complete):
@@ -48,18 +50,22 @@ class EvaluationTests(unittest.TestCase):
     @patch("evaluation.llm.complete")
     def test_answer_is_blind_and_exact_match_is_local(self, complete):
         complete.return_value = "Seoul"
-        data = dict(action="answer", prompt="Which city?", expected="Seoul", question="Which city?")
-        result = evaluate(data, {})
+        data = dict(action="answer", prompt="Which city?", expected="Seoul", question="Which city?",
+                    temperature=1, llm=dict(temperature=2))
+        result = evaluate(data, dict(temperature=2))
         self.assertNotIn("Seoul", str(complete.call_args))
+        self.assertEqual(complete.call_args.args[0]["temperature"], 0)
         data.update(action="grade", answer=result["answer"])
         self.assertTrue(evaluate(data, {})["correct"])
         complete.assert_called_once()
 
     @patch("evaluation.llm.complete")
     def test_strict_verdict(self, complete):
-        data = dict(action="grade", question="Which city?", expected="Seoul", answer="Paris")
+        data = dict(action="grade", question="Which city?", expected="Seoul", answer="Paris",
+                    temperature=1, llm=dict(temperature=2))
         complete.return_value = '{"correct":false,"reason":"Different city"}'
-        self.assertFalse(evaluate(data, {})["correct"])
+        self.assertFalse(evaluate(data, dict(temperature=2))["correct"])
+        self.assertEqual(complete.call_args.args[0]["temperature"], 0)
         for invalid in ('{"correct":"false","reason":"?"}', 'invalid'):
             complete.return_value = invalid
             with self.assertRaises(ValueError):

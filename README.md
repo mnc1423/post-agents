@@ -361,6 +361,10 @@ evaluation. Generated and edited notes remain separate versions.
 
 **Compare answers** sends the two displayed prompts sequentially to the same
 local model (default `http://127.0.0.1:1234/v1`, configurable via `LOCAL_BASE_URL`).
+Compare and Evaluation use the same answer instructions and temperature 0.
+Temperature 0 reduces variation in answers and grades without guaranteeing
+identical output. Question generation, memory building, **Generate new context**
+and graph extraction use the model server's default sampling.
 The answers never enter the history. Token counts are estimates. If the full
 prompt exceeds the model context, lower the turn cutoff. This dashboard runs
 independently of the editor and does not change its settings.
@@ -444,6 +448,10 @@ the selected transcript through the cutoff and require that cutoff for reuse.
 3. **Run all questions** sends each prompt independently without reference
    answers. Exact matches pass directly. The same model judges remaining
    answers against the reference. Allow up to four model calls per question.
+   The first tested question starts with the original prompt and later tested
+   questions alternate which side goes first. Skipped questions and prompt
+   preparation failures do not advance the order. Alternating balances order
+   effects, though prompt caching can still affect answer times.
    Generation and testing send original content to the local model.
    Use a model with enough input space for the full source.
 4. Inspect individual answers, judge explanations, estimated prompt tokens
@@ -452,7 +460,8 @@ the selected transcript through the cutoff and require that cutoff for reuse.
    regressions, improvements or baseline failures. A regression means the
    original passed and the optimized answer failed. Model variability can
    affect these labels. **Stop** keeps partial results after the current
-   request. **Export results** saves a JSON report locally. **Save optimized context**
+   request. **Export results** saves a JSON report locally with the temperature,
+   order policy and first side for each tested question. **Save optimized context**
    downloads the evaluated notes as JSON, with question references and batch
    metrics. Identical notes are stored once unless question-aware builds are
    enabled. The button appears only if nonempty notes were used. Treat datasets,

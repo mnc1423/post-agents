@@ -40,9 +40,9 @@ def respond(route):
     route.abort()
 
 
-def download_context(page):
+def download_json(page, button):
     with page.expect_download() as download:
-        page.click("#saveContext")
+        page.click(button)
     return json.loads(download.value.path().read_text())
 
 
@@ -82,6 +82,24 @@ def run(page):
     expect(page.locator("#nodes details")).to_have_count(7)
     page.fill("#question", "Where?")
     expect(page.locator("#buildStatus")).to_contain_text("Reused")
+    compared = []
+
+    def compare_answers(route):
+        compared.append(route.request.post_data_json)
+        if len(compared) == 1:
+            return route.fulfill(status=400, json=dict(error="Original failed"))
+        return route.fulfill(json=dict(answer="Seoul", seconds=0.1))
+
+    page.route("**/evaluate", compare_answers)
+    page.click("#run")
+    expect(page.locator("#status")).to_contain_text("1 of 2 answers received")
+    expect(page.locator("#originalAnswer")).to_have_text("Original failed")
+    expect(page.locator("#optimizedAnswer")).to_contain_text("0.1 s")
+    assert len(calls) == 7
+    assert compared == [dict(action="answer", llm=dict(provider="local", model="test"),
+                             prompt=page.locator(f"#{side}Text").text_content())
+                        for side in ("original", "optimized")]
+    page.unroute("**/evaluate", compare_answers)
     page.click("#evalLink")
     page.click("#newTests")
     expect(page.locator("#batchStatus")).to_have_text(
@@ -93,7 +111,7 @@ def run(page):
     expect(page.locator("#batchStatus")).to_contain_text("Finished")
     expect(page.locator("#batchScore")).to_contain_text("2 reuses")
     assert len(calls) == 7
-    saved = download_context(page)
+    saved = download_json(page, "#saveContext")
     entry, = saved["contexts"]
     assert entry["text"] == page.input_value("#editor").rstrip()
     assert len(entry["questions"]) == 2 and not saved["questionAware"]
@@ -104,7 +122,7 @@ def run(page):
     page.click("#evalLink")
     page.click("#all")
     expect(page.locator("#batchScore")).to_contain_text("2 calls")
-    saved = download_context(page)
+    saved = download_json(page, "#saveContext")
     assert saved["questionAware"] and len(saved["contexts"]) == 2
     assert all(len(item["questions"]) == 1 for item in saved["contexts"])
     assert len(calls) == 9 and calls[-1]["max_tokens"] is None
@@ -124,8 +142,9 @@ def run(page):
     page.select_option("#mode", "none")
     page.click("#evalLink")
     questions = [dict(question=q, expected="Seoul") for q in ("A", "B", "C", "D", "E")]
-    questions.append(dict(question="Later", expected="Seoul", turn=9))
+    questions.insert(1, dict(question="Later", expected="Seoul", turn=9))
     page.fill("#testSet", json.dumps(questions))
+    answers = []
 
     def mixed(route):
         data = route.request.post_data_json
@@ -133,6 +152,7 @@ def run(page):
             return route.fulfill(json=dict(correct=data["answer"] == "Seoul", reason="Test"))
         prompt = data["prompt"]
         original = prompt.startswith("Recent conversation:")
+        answers.append((prompt[-1], "original" if original else "optimized"))
         if not original and prompt == "E":
             return route.fulfill(status=400, json={"error": "Test failure"})
         right = prompt[-1] in ("AB" if original else "AC")
@@ -148,6 +168,13 @@ def run(page):
     expect(page.locator("#accuracyDelta")).to_have_text("0.0 pp")
     expect(page.locator("#timeMeans")).to_have_text("2.00 → 1.00 s")
     expect(page.locator("#pairCount")).to_have_text("4 scored pairs")
+    first = ["original", "optimized", "original", "optimized", "original"]
+    assert answers == [(q, side) for q, lead in zip("ABCDE", first)
+                       for side in (lead, "optimized" if lead == "original" else "original")]
+    report = download_json(page, "#saveReport")
+    assert report["settings"] == dict(temperature=0, order="alternating")
+    assert [row.get("first") for row in report["rows"]] == [first[0], None, *first[1:]]
+    assert "first" not in report["rows"][1]
     assert float(page.inner_text("#tokenDelta").strip("%")) > 0
     for name in ("Preserved", "Regression", "Improvement", "Baseline failure", "Skipped", "Unscored"):
         page.click(f'#outcomeFilters [data-group="{name}"]')
@@ -155,6 +182,41 @@ def run(page):
         expect(page.locator("#batchRows details:visible summary")).to_contain_text(name)
     page.click('#outcomeFilters [data-group="All"]')
     expect(page.locator("#batchRows details:visible")).to_have_count(6)
+    page.click("#compareLink")
+    page.select_option("#mode", "dict")
+    page.fill("#editor", "Saved notes.")
+    page.click("#evalLink")
+    page.fill("#testSet", json.dumps([dict(question=q, expected="Seoul") for q in ("X", "Y", "Z")]))
+    pending = []
+    actions = []
+
+    def partial(route):
+        data = route.request.post_data_json
+        actions.append(data["action"])
+        if data.get("prompt", "").endswith("Y"):
+            pending.append(route)
+        else:
+            respond(route)
+
+    page.route("**/evaluate", partial)
+    with page.expect_request(lambda req: req.url.endswith("/evaluate") and
+                             req.post_data_json.get("prompt", "").endswith("Y")):
+        page.click("#all")
+    page.click("#stop")
+    route, = pending
+    assert route.request.post_data_json["prompt"] == "Saved notes.\n\nY"
+    route.fulfill(json=dict(answer="Seoul", seconds=1))
+    expect(page.locator("#batchStatus")).to_have_text("Stopped · 2 of 3 questions processed")
+    assert actions == ["answer", "grade", "answer", "grade", "answer"]
+    report = download_json(page, "#saveReport")
+    row = report["rows"][1]
+    assert report["stopped"] and row["first"] == "optimized" and row["outcome"] == "Unscored"
+    assert "original" not in row and row["optimized"]["answer"] == "Seoul"
+    assert "correct" not in row["optimized"]
+    saved = download_json(page, "#saveContext")
+    entry, = saved["contexts"]
+    assert saved["stopped"] and entry["text"] == "Saved notes."
+    assert entry["questions"] == [dict(number=1, question="X"), dict(number=2, question="Y")]
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
