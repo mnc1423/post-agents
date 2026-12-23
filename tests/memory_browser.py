@@ -4,7 +4,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
 
-from memory_dashboard import compare
+from memory_dashboard import compare, graph
 
 HTML = Path(__file__).parents[1] / "memory_dashboard.html"
 history = [dict(user=f"City: {i}", assistant=f"Reply {i}") for i in range(1, 9)]
@@ -22,6 +22,8 @@ def respond(route):
         return route.fulfill(json=history)
     if path == "preview":
         return route.fulfill(json=compare(data))
+    if path == "graph":
+        return route.fulfill(json=graph(data))
     if path == "answer":
         calls.append(data)
         return route.fulfill(json=dict(answer='{"city":"Seoul"}', seconds=0.1))
@@ -43,6 +45,17 @@ def run(page):
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.route("**/*", respond)
     page.goto("http://localhost:8768/")
+    page.get_by_role("link", name="Knowledge graph").click()
+    page.get_by_role("button", name="Try example").click()
+    expect(page.locator("#graphCounts")).to_have_text("3 nodes · 2 relationships")
+    expect(page.locator("#graphEdges")).to_contain_text("Atlas → depends on → Invoice Matching")
+    page.locator("#graphEdges summary").first.click()
+    expect(page.get_by_text("example.json, record 1")).to_be_visible()
+    page.get_by_role("searchbox", name="Find an entity").fill("Billing")
+    expect(page.locator("#graphCounts")).to_have_text("2 nodes · 1 relationship")
+    expect(page.locator("#graphEdges")).to_contain_text("Invoice Matching → owned by → Billing")
+    expect(page.locator("#graphEdges")).not_to_contain_text("Atlas")
+    page.get_by_role("link", name="Compare", exact=True).click()
     expect(page.locator("#run")).to_be_enabled()
     page.select_option("#mode", "treeDict")
     expect(page.locator("#originalText")).to_contain_text("City: 8")

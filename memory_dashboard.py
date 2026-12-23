@@ -9,6 +9,7 @@ from http.server import ThreadingHTTPServer
 import llm
 from local_models import LocalServer
 from evaluation import evaluate
+from knowledge_graph import build_graph
 from dashboard import Handler
 from preprocessing.client import optimize
 from preprocessing.settings import settings
@@ -18,6 +19,12 @@ launcher = LocalServer()
 ROOT = Path(__file__).parent
 DEMO = ROOT / "tests/conversation_memory_demo.txt"
 HARBOR = ROOT / "tests/harbor_lights_demo.txt"
+DEMO_FILES = {
+    "/demo": DEMO,
+    "/harbor": HARBOR,
+    "/harbor-extended": ROOT / "tests/harbor_lights_conversation.txt",
+    "/production-migration": ROOT / "tests/production_migration_conversation.txt",
+}
 
 
 def parse(text):
@@ -52,6 +59,26 @@ def compare(data):
                 retained=result["retained_turns"], facts=result["dictionary_entries"])
 
 
+def graph(data):
+    files = data["files"]
+    if not isinstance(files, list) or not files:
+        raise ValueError("Choose at least one source file.")
+    sources = []
+    names = set()
+    for file in files:
+        name, content = file["name"], file["text"]
+        suffix = Path(name).suffix.lower()
+        if suffix not in {".json", ".md", ".txt"} or not isinstance(content, str):
+            raise ValueError("Choose JSON, Markdown or text files.")
+        if name in names:
+            raise ValueError(f"Source names must be distinct: {name}")
+        names.add(name)
+        sources.append((name, content, suffix == ".json"))
+    model = data.get("model", "")
+    options = dict(provider="local", model=model) if model else None
+    return build_graph(sources, options=options)
+
+
 class MemoryHandler(Handler):
     def handle_request(self):
         host = self.headers.get("Host")
@@ -62,10 +89,8 @@ class MemoryHandler(Handler):
             if self.command == "GET":
                 if self.path == "/":
                     return self.respond((ROOT / "memory_dashboard.html").read_bytes())
-                if self.path == "/harbor":
-                    return self.respond(parse(HARBOR.read_text(encoding="utf8")))
-                if self.path == "/demo":
-                    return self.respond(parse(DEMO.read_text(encoding="utf8")))
+                if self.path in DEMO_FILES:
+                    return self.respond(parse(DEMO_FILES[self.path].read_text(encoding="utf8")))
                 if self.path == "/downloads":
                     return self.respond(launcher.state())
                 if self.path == "/models":
@@ -85,6 +110,8 @@ class MemoryHandler(Handler):
                     return self.respond(parse(data["text"]))
                 if self.path == "/evaluate":
                     return self.respond(evaluate(data, dict(provider="local", model=data["llm"]["model"])))
+                if self.path == "/graph":
+                    return self.respond(graph(data))
                 if self.path == "/preview":
                     return self.respond(compare(data))
                 if self.path == "/answer":

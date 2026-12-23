@@ -29,6 +29,37 @@ Replace draft.txt with your post. The fictional sample returns exit code 1 becau
 
 The JSON report uses one-based line numbers. Exit codes are 0 for no flags, 1 for review and 2 for a hold or input error. Input errors go to stderr. Keep reports private because missed sensitive content may appear in quoted claims. Review drafts manually before publishing. The review CLI runs locally.
 
+## Build a knowledge graph
+
+[The graph builder](knowledge_graph.py) produces a JSON snapshot from the files you supply. It currently supports
+`product → depends_on → service` and `service → owned_by → team`. A structured input file is a JSON array:
+
+```json
+[
+  {"subject":"Atlas","relation":"depends_on","object":"Invoice Matching"},
+  {"subject":"Invoice Matching","relation":"owned_by","object":"Billing"}
+]
+```
+
+```sh
+python3 knowledge_graph.py facts.json
+python3 knowledge_graph.py facts.json launch-notes.md --model YOUR_LOCAL_MODEL_ID
+```
+
+Structured imports make no model calls. Markdown and text inputs (up to 12,000 characters each) are
+sent to the selected provider for extraction; the default is the configured local model endpoint.
+Save stdout to a new file to keep the snapshot. Rebuild from the desired source files after changes.
+
+Names of the same type merge when they differ only in case or whitespace; aliases are not inferred.
+Each relationship cites a structured record number or an exact source quote. Quotes are checked for
+presence, not whether they actually prove the relationship. Review model-extracted facts before
+relying on them. Competing owner claims are reported without discarding either claim.
+This tool builds the graph only; generation and the context optimizer do not query it yet.
+In [Memory Lab](http://127.0.0.1:8768/#graph), open **Knowledge graph**, choose source files, and
+click **Build graph**. Use **Try example** to inspect nodes, relationships, and their evidence
+without a running model. **Find an entity** filters the graph to relationships connected to matching
+names. Try searching for `Billing` in the example to see who owns Invoice Matching.
+
 ## Docker Compose
 <!-- The diagram shows the two Compose services, not the optional standalone build. -->
 
@@ -307,11 +338,14 @@ Choose a file under **Downloaded GGUF** and click **Load model**. **Refresh** re
 
 The launcher uses `~/.local/llama-b13435/llama-server` on port 1234 with a 4096-token context. If a separate server is already running, use **Local model** to select one of its models or stop that server before loading a file. Custom endpoints support external servers only.
 
-Preview the bundled Atlas Billing transcript or load a UTF-8 text file with
+Select Atlas Billing, Harbor Lights, Harbor Lights (extended), or Production migration
+from the **Conversation demo** menu, or load a UTF-8 text file with
 alternating `Turn 01 — User` and `Turn 01 — Agent` headings on separate lines.
 Choose the last turn to include and enter a question. The original uses all
 pairs through that turn. The optimized version uses the selected memory settings.
 Choose **No memory** to compare against the question alone.
+The extended demos can be previewed without a model. To generate an answer from
+the full transcript, select a model server with enough context or reduce the turn cutoff.
 
 For **Dictionary summary** or **Summary + window**, change **Dictionary retention**
 from **Fit token budget** to **Keep all facts** to retain the latest value of

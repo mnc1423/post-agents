@@ -66,17 +66,35 @@ nav a:hover,nav a[aria-current=page]{background:#34496b;color:white}
 #batchRows [data-group="Preserved"]{border-left-color:#008371}
 #batchRows [data-group="Improvement"]{border-left-color:#365fc5}
 #batchRows p{margin:12px 8px}
+#graphPage{padding-bottom:36px;overflow-wrap:anywhere}
+#graphPage section+section{margin-top:16px}
+#graphFiles{width:auto}
+#graphQuery{width:min(100%,320px);margin-bottom:10px}
+#graphResults h3{margin:18px 0 6px}
+#graphStatus{margin:12px 0 0}
+#graphEdges,#graphNodes,#graphConflicts{padding-left:22px;margin:8px 0}
+#graphEdges>li{padding:10px 0;border-bottom:1px solid #e5eaf1}
+#graphEdges summary{margin-top:6px}
+#graphEdges details ul{white-space:pre-wrap}
+#graphConflicts{color:#8e352d}
+#graphBuild{background:#00695c;color:white}
 </style>
 <header><nav><strong>POST AGENTS &nbsp; / &nbsp; <span>Memory lab</span></strong>
 <a id="compareLink" href="#compare">Compare</a>
 <a id="evalLink" href="#evaluate">Evaluation</a>
+<a id="graphLink" href="#graph">Knowledge graph</a>
 Local model<select aria-label="Local model" id="model"></select><button id="refresh">Refresh</button></nav>
 <nav aria-label="Model server">
 <label for="diskModel">Downloaded GGUF</label><select id="diskModel"></select>
 <button id="loadModel" disabled>Load model</button><button id="unloadModel" disabled>Unload model</button>
 <span role="status" id="serverStatus">Checking models…</span></nav></header>
 <main><div id="comparePage"><h1>Conversation memory</h1><p>Ask the same question with the full history and a smaller selection. Each test starts from the same transcript.</p>
-<section><div class="row"><span id="source"></span><select id="dataset" aria-label="Conversation demo"><option value="harbor">Harbor Lights · 52 turns</option><option value="demo">Atlas Billing · 22 turns</option></select><button id="demo">Reload demo</button><button id="upload">Open transcript</button><input hidden style="display:none" type="file" id="file" accept=".txt"></div>
+<section><div class="row"><span id="source"></span><select id="dataset" aria-label="Conversation demo">
+<option value="harbor">Harbor Lights · 52 turns</option>
+<option value="demo">Atlas Billing · 22 turns</option>
+<option value="harbor-extended">Harbor Lights (extended)</option>
+<option value="production-migration">Production migration</option>
+</select><button id="demo">Reload demo</button><button id="upload">Open transcript</button><input hidden style="display:none" type="file" id="file" accept=".txt"></div>
 <div class="row controls">
 <label>Through turn<input id="turn" type="number" min="1"></label>
 <label>Memory strategy<select id="mode"><option value="both">Summary + window</option><option value="window">Sliding window</option><option value="dict">Dictionary summary</option><option value="extract">LLM Dictionary Summary</option><option value="tree">Hierarchical Summary</option><option value="treeDict">Hierarchical Dictionary Summary</option><option value="none">No memory</option></select></label>
@@ -163,6 +181,28 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <div id="batchRows"></div>
 </div>
 
+</section>
+</div>
+<div id="graphPage" hidden>
+<h1>Knowledge graph</h1>
+<p>Build a graph from JSON facts or use the selected local model to extract relationships from Markdown and text.</p>
+<section>
+<form id="graphForm">
+<div class="row">
+<label>Source files<input id="graphFiles" type="file" accept=".json,.md,.txt" multiple required></label>
+<button id="graphBuild" type="submit">Build graph</button>
+<button id="graphDemo" type="button">Try example</button>
+</div>
+</form>
+<p id="graphStatus" role="status"></p>
+</section>
+<section id="graphResults" hidden aria-labelledby="graphResultsTitle">
+<h2 id="graphResultsTitle">Graph results</h2>
+<label>Find an entity<input id="graphQuery" type="search" placeholder="e.g. Invoice Matching"></label>
+<small id="graphCounts"></small>
+<div id="graphConflictPanel" hidden><h3>Conflicting owners</h3><ul id="graphConflicts"></ul></div>
+<h3>Relationships</h3><p id="graphEmpty" hidden>No supported relationships found.</p><ul id="graphEdges"></ul>
+<h3>Nodes</h3><ul id="graphNodes"></ul>
 </section>
 </div></main>
 <script>
@@ -540,7 +580,7 @@ function choose(){
  $('question').value=t?t[1]:''
  $('expected').open=false;update()
 }
-function load(pairs,name,questions){
+function load(pairs,name,questions,initialQuestion=''){
  memoryCache.clear()
  tests=questions||[]
  resetBatch(tests.map(([,question,turn,expected])=>({question,turn,expected})))
@@ -550,15 +590,24 @@ function load(pairs,name,questions){
  $('preset').replaceChildren()
  tests.forEach((t,i)=>$('preset').add(new Option(t[0],i)))
  $('preset').add(new Option('Custom question','custom'))
- choose()
+ if(initialQuestion){
+  $('question').value=initialQuestion
+  $('expected').open=false;update()
+ }else choose()
+}
+const demos={
+ harbor:{name:'Harbor Lights',questions:harborTests},
+ demo:{name:'Atlas Billing',questions:atlasTests},
+ 'harbor-extended':{name:'Harbor Lights (extended)',prompt:'Summarize the latest festival plan, including confirmed decisions and remaining risks.'},
+ 'production-migration':{name:'Production migration',prompt:'Summarize the latest migration plan, including cutover criteria and remaining risks.'}
 }
 async function demo(){
  const id=$('dataset').value
  try{
   const pairs=await api(id)
   if(id!==$('dataset').value)return
-  if(id==='harbor')load(pairs,'Harbor Lights',harborTests)
-  else load(pairs,'Atlas Billing',atlasTests)
+  const {name,questions,prompt}=demos[id]
+  load(pairs,name,questions,prompt)
  }catch(e){$('status').textContent=e.message}
 }
 $('dataset').onchange=demo
@@ -626,17 +675,92 @@ function updateScope(){
   'Automatic memory is rebuilt for each question using the same turn cutoff and settings.'
 }
 function showPage(){
- const evaluating=location.hash==='#evaluate'
- $('comparePage').hidden=evaluating
- $('evalPage').hidden=!evaluating
- $('compareLink').setAttribute('aria-current',evaluating?'false':'page')
- $('evalLink').setAttribute('aria-current',evaluating?'page':'false')
- document.title=(evaluating?'Evaluation':'Compare')+' · Memory Lab'
- if(evaluating)updateScope()
+ const pages={compare:['comparePage','compareLink','Compare'],evaluate:['evalPage','evalLink','Evaluation'],
+  graph:['graphPage','graphLink','Knowledge graph']}
+ const hash=location.hash.slice(1)
+ const current=Object.hasOwn(pages,hash)?hash:'compare'
+ for(const [key,[panel,link]] of Object.entries(pages)){
+  $(panel).hidden=key!==current
+  $(link).setAttribute('aria-current',key===current?'page':'false')
+ }
+ document.title=pages[current][2]+' · Memory Lab'
+ if(current==='evaluate')updateScope()
  window.scrollTo(0,0)
 }
 window.addEventListener('hashchange',showPage)
 showPage()
+function graphItem(list,text){
+ const item=document.createElement('li')
+ item.textContent=text
+ list.append(item)
+ return item
+}
+let knowledgeGraph
+function showGraph(){
+ const {nodes,relationships,conflicts}=knowledgeGraph
+ const query=$('graphQuery').value.trim().toLowerCase()
+ const byId=new Map(nodes.map(node=>[node.id,node.name]))
+ const matches=new Set(nodes.filter(node=>node.name.toLowerCase().includes(query)).map(node=>node.id))
+ const visibleEdges=relationships.filter(edge=>matches.has(edge.subject)||matches.has(edge.object))
+ const visibleIds=new Set(matches)
+ for(const edge of visibleEdges){
+  visibleIds.add(edge.subject)
+  visibleIds.add(edge.object)
+ }
+ const visibleConflicts=conflicts.filter(conflict=>matches.has(conflict.subject)||
+  conflict.objects.some(id=>matches.has(id)))
+ for(const id of ['graphNodes','graphEdges','graphConflicts'])$(id).replaceChildren()
+ $('graphCounts').textContent=visibleIds.size+(visibleIds.size===1?' node':' nodes')+
+  ' · '+visibleEdges.length+(visibleEdges.length===1?' relationship':' relationships')
+ for(const node of nodes.filter(node=>visibleIds.has(node.id))){
+  graphItem($('graphNodes'),node.name+' ('+node.type+')')
+ }
+ for(const edge of visibleEdges){
+  const item=graphItem($('graphEdges'),byId.get(edge.subject)+' → '+edge.relation.replaceAll('_',' ')+' → '+byId.get(edge.object))
+  const details=document.createElement('details')
+  const summary=document.createElement('summary')
+  summary.textContent='Source evidence ('+edge.evidence.length+')'
+  const sources=document.createElement('ul')
+  for(const evidence of edge.evidence){
+   graphItem(sources,evidence.source+(evidence.quote?' — “'+evidence.quote+'”':', record '+evidence.record))
+  }
+  details.append(summary,sources)
+  item.append(details)
+ }
+ for(const conflict of visibleConflicts){
+  graphItem($('graphConflicts'),byId.get(conflict.subject)+': '+conflict.objects.map(id=>byId.get(id)).join(', '))
+ }
+ $('graphConflictPanel').hidden=!visibleConflicts.length
+ $('graphEmpty').hidden=visibleEdges.length>0
+ $('graphEmpty').textContent=query?'No relationships match this entity name.':'No supported relationships found.'
+ $('graphResults').hidden=false
+}
+async function buildKnowledgeGraph(readFiles){
+ $('graphBuild').disabled=$('graphDemo').disabled=$('graphFiles').disabled=true
+ $('graphResults').hidden=true
+ $('graphStatus').textContent='Building graph…'
+ try{
+  const model=$('model').value
+  knowledgeGraph=await api('graph',{files:await readFiles(),model})
+  $('graphQuery').value=''
+  showGraph()
+  $('graphStatus').textContent='Graph built.'
+ }catch(error){
+  $('graphStatus').textContent=error.message
+ }finally{
+  $('graphBuild').disabled=$('graphDemo').disabled=$('graphFiles').disabled=false
+ }
+}
+$('graphQuery').oninput=showGraph
+$('graphForm').onsubmit=event=>{
+ event.preventDefault()
+ const files=Array.from($('graphFiles').files)
+ buildKnowledgeGraph(()=>Promise.all(files.map(async file=>({name:file.name,text:await file.text()}))))
+}
+$('graphDemo').onclick=()=>buildKnowledgeGraph(()=>[{name:'example.json',text:JSON.stringify([
+ {subject:'Atlas',relation:'depends_on',object:'Invoice Matching'},
+ {subject:'Invoice Matching',relation:'owned_by',object:'Billing'}
+])}])
 function batchContext(){
  const turn=Number($('turn').value), fixed=$('variant').selectedIndex>0
  const notes=$('editor').value.trimEnd()
