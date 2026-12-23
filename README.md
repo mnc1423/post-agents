@@ -32,12 +32,15 @@ The JSON report uses one-based line numbers. Exit codes are 0 for no flags, 1 fo
 ## Build a knowledge graph
 
 [The graph builder](knowledge_graph.py) produces a JSON snapshot from the files you supply. It currently supports
-`product → depends_on → service` and `service → owned_by → team`. A structured input file is a JSON array:
+`product or service → depends_on → service` and `service → owned_by → team`. A dependency subject
+is a service if it appears anywhere in the build as an `owned_by` subject or a `depends_on` object.
+A structured input file is a JSON array:
 
 ```json
 [
   {"subject":"Atlas","relation":"depends_on","object":"Invoice Matching"},
-  {"subject":"Invoice Matching","relation":"owned_by","object":"Billing"}
+  {"subject":"Invoice Matching","relation":"owned_by","object":"Billing"},
+  {"subject":"Billing team","relation":"alias_of","object":"Billing"}
 ]
 ```
 
@@ -50,10 +53,17 @@ Structured imports make no model calls. Markdown and text inputs (up to 12,000 c
 sent to the selected provider for extraction; the default is the configured local model endpoint.
 Save stdout to a new file to keep the snapshot. Rebuild from the desired source files after changes.
 
-Names of the same type merge when they differ only in case or whitespace; aliases are not inferred.
+Names of the same type merge across differences in case, whitespace, hyphens, and underscores.
+The graph displays the first spelling it encounters, or the canonical spelling given by an
+`alias_of` record. Declare aliases in JSON. They apply across files in any order, can chain,
+and create no nodes or edges by themselves. Cycles, self-aliases, and contradictory targets
+are errors.
+
 Each relationship cites a structured record number or an exact source quote. Prose quote matching
-ignores whitespace differences and preserves the source passage. Review whether each quote supports
-the relationship before relying on it. Invalid prose relationships appear under `skipped` in the
+ignores whitespace differences and preserves the source passage. The quote must mention both
+entity names or their declared aliases as whole names. Matching allows Korean particles attached
+to names. Relationships from an entity to itself are invalid after alias resolution. Review
+whether each quote supports the relationship before relying on it. Invalid prose relationships appear under `skipped` in the
 snapshot and in the graph results. A nonempty extraction with no valid relationships fails, as does
 any invalid structured record. Competing owner claims are reported without discarding either claim.
 This tool builds the graph only; generation and the context optimizer do not query it yet.
