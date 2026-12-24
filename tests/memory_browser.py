@@ -20,6 +20,8 @@ def respond(route):
         return route.fulfill(json=["test", "second"])
     if path == "limits":
         return route.fulfill(json={"test": 300, "second": 350})
+    if path == "extended-questions":
+        return route.fulfill(json=json.loads(Path(__file__).with_name("extended_demo_questions.json").read_text(encoding="utf8")))
     if path == "production-migration":
         return route.fulfill(json=parse(DEMO_FILES["/production-migration"].read_text(encoding="utf8")))
     if path == "harbor":
@@ -130,6 +132,9 @@ def check_repeats(page):
 
     page.click("#compareLink")
     page.select_option("#dataset", "production-migration")
+    expect(page.locator("#preset")).to_have_value("summary")
+    assert page.input_value("#question").startswith("Summarize the latest migration plan")
+    assert len(json.loads(page.input_value("#testSet"))) == 12
     page.select_option("#mode", "dict")
     expect(page.locator("#optimizedMeta")).to_contain_text("No memory kept")
     expect(page.locator("#fit")).to_contain_text("300-token context")
@@ -481,6 +486,133 @@ def conversation_graph_memory(page):
     assert len(extracts) == 8 and len(merges) == 2
 
 
+def compare_strategies(page):
+    errors, answers, builds = [], [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", respond)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#run")).to_be_enabled()
+    expect(page.locator("#cost")).to_contain_text("10 setups · up to 60 model calls")
+    page.select_option("#retention", "all")
+    page.select_option("#mode", "tree")
+    page.fill("#chunkSize", "4")
+    page.check("#focused")
+    page.select_option("#mode", "both")
+    expect(page.locator("#editor")).to_be_enabled()
+    page.fill("#editor", "Preserve this edit.")
+    page.click("#evalLink")
+    page.click("#datasetPanel summary")
+    items = [dict(question="A", expected="Seoul", type="early"),
+             dict(question="Later", expected="Seoul", turn=9), dict(question="B", expected="Seoul")]
+    page.fill("#testSet", json.dumps(items))
+    page.fill("#temperature", "0.4")
+    page.select_option("#judge", "second")
+    page.click("#all")
+    expect(page.locator("#batchStatus")).to_contain_text("Finished")
+    report = download_json(page, "#saveReport")
+    assert report["rows"][0]["test"]["type"] == "early"
+    for side in ("original", "optimized"):
+        assert report["metrics"]["byType"]["early"][side]["accuracy"] == 100
+    expect(page.locator("#typeAccuracy")).to_contain_text("early")
+    assert download_json(page, "#saveContext")["contexts"][0]["questions"][0]["type"] == "early"
+
+    def snapshot():
+        return page.evaluate("""() => [
+          ...Array.from(document.querySelectorAll('#comparePage input,#comparePage select,#comparePage textarea'),
+                        el=>[el.value,el.checked,el.disabled]),
+          ...['originalText','optimizedText','nodes','buildStatus','status','reportView'].map(id=>document.getElementById(id).textContent)
+        ]""")
+
+    before = snapshot()
+    expect(page.locator("#strategies input")).to_have_count(8)
+    expect(page.locator("#strategies :checked")).to_have_count(3)
+    expect(page.locator("#cost")).to_contain_text("8 setups · up to 32 model calls")
+    for invalid in ("", "0", "1.5", "-1", "1, 01", "1,2,3,4,5,6,7"):
+        page.fill("#budgets", invalid)
+        expect(page.locator("#runComparison")).to_be_disabled()
+    page.fill("#budgets", "512, 1024")
+    for mode in ("tree", "graph", "none"):
+        page.check(f'#strategies input[value="{mode}"]')
+    # Full + two hybrid + two window + one unbounded dictionary + tree + graph + none.
+    # Two question-aware trees of three calls each and three graph chunks.
+    expect(page.locator("#cost")).to_contain_text("9 setups · up to 45 model calls")
+
+    def build(route):
+        builds.append(route.request.post_data_json)
+        route.fulfill(json=dict(answer="Built", seconds=1))
+
+    def evaluate(route):
+        data = route.request.post_data_json
+        if data["action"] == "grade":
+            assert data["llm"]["model"] == "second"
+            return route.fulfill(json=dict(correct=data["answer"] == "Seoul", reason="Test"))
+        assert data["llm"]["model"] == "test" and data["answer_temperature"] == 0.4
+        prompt = data["prompt"]
+        answers.append(prompt)
+        if prompt == "B":
+            return route.fulfill(status=400, json=dict(error="Missing answer"))
+        route.fulfill(json=dict(answer="Seoul" if prompt.endswith("A") else "Paris", seconds=1,
+                                inputTokens=50 if prompt.endswith("A") else 150))
+
+    page.route("**/evaluate", evaluate)
+    page.route("**/answer", build)
+    page.route("**/graph-extract", lambda r: r.fulfill(status=400, json=dict(error="Graph failed")))
+    page.click("#runComparison")
+    expect(page.locator("#comparisonStatus")).to_have_text("Finished")
+    assert len(builds) == 6
+    assert len(answers) == 16 and not any(prompt.endswith("Later") for prompt in answers)
+    assert [p[-1] for p in answers if p.count("City:") == 8 and p.startswith("Recent conversation:")] == ["A", "B"]
+    assert answers[-2:] == ["A", "B"]
+    assert snapshot() == before and download_json(page, "#saveReport") == report
+    data = download_json(page, "#exportComparison")
+    assert data["maxCalls"] == 45 and data["items"] == items
+    assert data["sharedQuestions"] == [1] and data["leftOut"] == 2 and data["tokenSource"] == "measured"
+    assert data["setups"][-2]["status"] == "Failed" and data["setups"][-2]["buildCalls"] == 1
+    assert data["setups"][-3]["buildCalls"] == 6
+    expect(page.locator("#setupRows")).to_contain_text("Graph failed")
+    for setup in data["setups"]:
+        if setup["mode"] != "graph":
+            assert setup["metrics"] == dict(correct=1, total=1, accuracy=100, meanTokens=50, meanSeconds=1)
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.locator("#plot svg[role=img] [tabindex]")).to_have_count(8)
+    page.wait_for_function("document.querySelector('#plot svg').viewBox.baseVal.width < 390")
+    assert page.evaluate("""() => {
+      const boxes = [...document.querySelectorAll('#plot .pointLabel')].map(t=>t.getBBox())
+      const width = document.querySelector('#plot svg').viewBox.baseVal.width
+      return boxes.length === 8 && boxes.every((b,i)=>b.x>=0 && b.x+b.width<=width &&
+        boxes.slice(i+1).every(c=>b.y+b.height<=c.y || c.y+c.height<=b.y || b.x+b.width<=c.x || c.x+c.width<=b.x))
+    }""")
+    page.locator("#plot [tabindex]").first.focus()
+    expect(page.locator("#plotTip")).to_contain_text("#1 Full transcript · 1/1")
+    expect(page.locator("#plot .pointLabel").first).to_have_text("#1")
+    expect(page.locator("#setupRows tr").first).to_contain_text("1Full transcript")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert page.evaluate("document.querySelector('#comparisonTable').scrollWidth > innerWidth")
+
+    pending = []
+
+    def interrupt(route):
+        if route.request.post_data_json.get("prompt") == "B":
+            pending.append(route)
+        else:
+            respond(route)
+
+    page.route("**/evaluate", interrupt)
+    for mode in ("both", "window", "dict", "tree", "graph"):
+        page.uncheck(f'#strategies input[value="{mode}"]')
+    with page.expect_request(lambda req: req.url.endswith("/evaluate") and
+                             req.post_data_json.get("prompt") == "B"):
+        page.click("#runComparison")
+    page.click("#stopComparison")
+    pending.pop().fulfill(json=dict(answer="Seoul", seconds=1))
+    expect(page.locator("#comparisonStatus")).to_have_text("Stopped")
+    data = download_json(page, "#exportComparison")
+    assert data["stopped"] and data["sharedQuestions"] == [1, 3] and data["tokenSource"] == "estimated"
+    assert [s["status"] for s in data["setups"]] == ["Finished", "Incomplete"]
+    expect(page.locator("#plot [tabindex]")).to_have_count(1)
+    assert not errors, errors
+
+
 def model_routes(page, state):
     page.route("**/*", respond)
     page.route("**/downloads", lambda route: route.fulfill(json=state))
@@ -583,7 +715,7 @@ def load_model_context(page):
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        for check in (run, conversation_graph_memory, reload_during_load, cancel_from_starting_tab,
+        for check in (run, compare_strategies, conversation_graph_memory, reload_during_load, cancel_from_starting_tab,
                       preserve_edit_during_background_load, load_model_context):
             page = browser.new_page()
             check(page)

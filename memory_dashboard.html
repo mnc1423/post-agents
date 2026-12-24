@@ -80,6 +80,16 @@ nav a:hover,nav a[aria-current=page]{background:#34496b;color:white}
 #graphEdges details ul{white-space:pre-wrap}
 #graphConflicts{color:#8e352d}
 #graphBuild{background:#00695c;color:white}
+#strategies input{display:inline;width:auto;vertical-align:middle}
+#budgets{width:220px}
+#comparisonTable{overflow:auto}
+#comparisonTable table{width:100%;min-width:760px;border-collapse:collapse;font-size:14px;overflow-wrap:normal}
+#comparisonTable td,#comparisonTable th{text-align:left;padding:8px;border-bottom:1px solid #d8e0eb}
+#comparisonTable td:last-child{overflow-wrap:anywhere;min-width:150px}
+#plot{position:relative}
+#plot svg{display:block;width:100%;font:12px system-ui;fill:currentColor}
+#plot .pointLabel{paint-order:stroke;stroke:white;stroke-width:3px}
+#plotTip{position:absolute;background:#19263d;color:white;padding:6px 10px;border-radius:6px;pointer-events:none;font-size:13px}
 </style>
 <header><nav><strong>POST AGENTS &nbsp; / &nbsp; <span>Memory lab</span></strong>
 <a id="compareLink" href="#compare">Compare</a>
@@ -183,6 +193,7 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <article><div class="row"><h2>Optimized accuracy</h2><strong id="optimizedRate"></strong></div>
 <div class="bar"><div id="optimizedMeter"></div></div><small id="optimizedTotals"></small></article>
 </div>
+<p id="typeAccuracy" hidden></p>
 <div id="pairMetrics">
 <div>Accuracy change<strong id="accuracyDelta"></strong><small id="pairCount"></small></div>
 <div>Input token savings<strong id="tokenDelta"></strong><small id="tokenMeans"></small></div>
@@ -196,6 +207,20 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <div id="batchRows"></div>
 </div>
 
+</section>
+<section id="comparison">
+<h2>Compare strategies</h2>
+<p>One run per question with the full transcript and each selected strategy. Uses automatic memory and builder settings from Compare. Edited notes stay separate.</p>
+<div id="strategies" class="row"></div>
+<div class="row controls"><label>Input budgets<input id="budgets" value="512, 1024, 2048"></label>
+<strong id="cost" role="status"></strong></div>
+<div class="row"><button id="runComparison" disabled>Run comparison</button>
+<button id="stopComparison" hidden>Stop</button><button id="exportComparison" hidden>Export comparison (JSON)</button>
+<small id="comparisonStatus" role="status"></small></div>
+<p id="coverage"></p>
+<div id="plot"><div id="plotTip" role="tooltip" hidden></div></div>
+<div id="comparisonTable" hidden><table><thead><tr><th>#</th><th>Strategy</th><th>Budget</th><th>Accuracy</th><th>Mean tokens</th><th>Mean answer time</th><th>Memory build calls</th><th>Status</th></tr></thead>
+<tbody id="setupRows"></tbody></table></div>
 </section>
 </div>
 <div id="graphPage" hidden>
@@ -281,7 +306,7 @@ $('optimizedAnswer').insertAdjacentHTML('afterend',`
 $('optimizedText').parentElement.open=false
 let versions=[]
 const graphMode=()=>$('mode').value==='graph'
-const usesModel=()=>['extract','tree','treeDict','graph'].includes($('mode').value)
+const usesModel=(mode=$('mode').value)=>['extract','tree','treeDict','graph'].includes(mode)
 const focused=()=>usesModel()&&!graphMode()&&$('focused').checked
 // The graph keeps its own chunk size. The hierarchical strategies share one.
 const chunkSizes={graph:'3',summary:'10'}
@@ -289,16 +314,16 @@ let chunkMode='summary'
 const estimateTokens=text=>Math.ceil(new TextEncoder().encode(text).length/4)
 const memoryCache=new Map()
 let cancelled=false
-function buildOptions(question){
- const mode=$('mode').value,tree=mode!=='extract'
+function buildOptions(question,mode=$('mode').value){
+ const tree=mode!=='extract',kind=mode==='graph'?'graph':'summary'
  const base={mode,model:$('model').value,turn:Number($('turn').value),
   recent:Number($('tailCount').value),assistant:$('withAssistant').checked,
-  chunk:tree?Number($('chunkSize').value):500}
+  chunk:tree?Number(kind===chunkMode?$('chunkSize').value:chunkSizes[kind]):500}
  if(mode==='graph')return base
  return {...base,detail:$('detail').value,limit:$('uncapped').checked?null:Number($('nodeTokens').value),
   past:$('past').checked,exact:$('exact').checked,
   template:$('template').value,extra:$('extra').value,
-  focus:focused()?question:'',
+  focus:$('focused').checked?question:'',
   depth:tree?Number($('levels').value):1,fanout:tree?Number($('fanout').value):2}
 }
 function buildKey(question){return JSON.stringify(buildOptions(question))}
@@ -360,13 +385,12 @@ function inspectBuild(result,reused){
  }
  $('inspection').hidden=!result.nodes.length
 }
-async function buildMemory(question,progress,stopped,force=false){
- const cfg=buildOptions(question),key=JSON.stringify(cfg),calls=memoryPlan(cfg)
+async function buildMemory(cfg,progress,stopped,{force=false,onCall}={}){
+ const key=JSON.stringify(cfg),calls=memoryPlan(cfg)
  if(!cfg.model)throw Error('Select a local model.')
- if(focused()&&!cfg.focus)throw Error('Enter a question for question-aware memory.')
+ if(cfg.mode!=='graph'&&$('focused').checked&&!cfg.focus)throw Error('Enter a question for question-aware memory.')
  if(!force&&memoryCache.has(key)){
   const cached=memoryCache.get(key)
-  inspectBuild(cached,true)
   return {...cached,reused:true}
  }
  const start=performance.now(),nodes=[],facts=[],turns=selectedTurns(cfg),graph=cfg.mode==='graph'
@@ -380,6 +404,7 @@ async function buildMemory(question,progress,stopped,force=false){
    if(stopped())throw Error('Memory generation stopped.')
    if(level>1&&parts.length===1){next.push(parts[0]);continue}
    const first=parts[0].start,last=parts[parts.length-1].end
+   onCall?.()
    if(graph){
     const range='Turns '+first+'–'+last
     progress.textContent='Building memory '+(nodes.length+1)+'/'+calls+' · '+range
@@ -437,7 +462,6 @@ async function buildMemory(question,progress,stopped,force=false){
  const result={text,metrics,nodes,config:cfg,reused:false}
  memoryCache.set(key,result)
  if(memoryCache.size>5)memoryCache.delete(memoryCache.keys().next().value)
- inspectBuild(result,false)
  return result
 }
 function showOriginal(question,turn){
@@ -484,7 +508,8 @@ $('build').onclick=async()=>{
  if(!preview)$('optimizedAnswer').textContent='Building optimized context…'
  $('cancelBuild').hidden=false;$('cancelBuild').disabled=false
  try{
-  const result=await buildMemory(question,$('buildStatus'),()=>cancelled,true)
+  const result=await buildMemory(buildOptions(question),$('buildStatus'),()=>cancelled,{force:true})
+  inspectBuild(result,false)
   showMemory(question,result)
   clearAnswers()
  }catch(e){
@@ -495,8 +520,7 @@ $('build').onclick=async()=>{
  finally{$('cancelBuild').hidden=true;unlock()}
 }
 
-function strategy(){
- const mode=$('mode').value
+function strategy(mode=$('mode').value){
  const windowOn=mode==='both'||mode==='window'
  const dictOn=mode==='both'||mode==='dict'
  const keepAll=dictOn&&$('retention').value==='all'
@@ -545,7 +569,9 @@ function updateFit(){
   '-token context with room for a reply: '+over.join(', ')+'. Load the model with a larger context size or lower the turn cutoff.':''
  updateBatchFit()
 }
+let refreshCost=()=>{}
 function updateBatchFit(){
+ refreshCost()
  const limit=limits[$('model').value]
  $('batchFit').textContent=''
  if(!limit)return
@@ -560,7 +586,7 @@ function updateBatchFit(){
   ' tokens) may not fit this model’s '+limit.toLocaleString()+'-token context with room for a reply.'
 }
 $('testSet').oninput=updateBatchFit
-const noMemoryKept=text=>$('mode').value!=='none'&&!text.trim()
+const noMemoryKept=(text,mode=$('mode').value)=>mode!=='none'&&!text.trim()
 function ready(){
  updateFit()
  const disabled=busy||!preview||!$('model').value
@@ -659,7 +685,7 @@ function update(){
  const count=+$('turn').value,prompt=$('question').value.trim()
  const test=tests[$('preset').value]
  $('expected').hidden=!test
- $('key').textContent=test?(count>=test[2]?test[3]+' (Turn '+test[2]+')':'The source fact appears later, in turn '+test[2]+'.'):''
+ $('key').textContent=test?(count>=test.turn?test.expected+' (Turn '+test.turn+')':'The source fact appears later, in turn '+test.turn+'.'):''
  for(const id of sides){
   for(const field of ['Text','Meta','Count'])$(id+field).textContent=''
   $(id+'Bar').style.width='0%'
@@ -686,23 +712,24 @@ function update(){
 }
 function choose(){
  const t=tests[$('preset').value]
- $('question').value=t?t[1]:''
+ $('question').value=t?t.question:$('preset').value==='summary'?demos[$('dataset').value].prompt:''
  $('expected').open=false;update()
 }
 function load(pairs,name,questions,initialQuestion=''){
  memoryCache.clear()
- tests=questions||[]
- resetBatch(tests.map(([,question,turn,expected])=>({question,turn,expected})))
+ tests=initialQuestion?questions:(questions||[]).map(([name,question,turn,expected])=>({name,question,turn,expected}))
+ resetBatch(tests)
 
  historyPairs=pairs;$('source').textContent=name+' · '+pairs.length+' turns'
  $('turn').max=$('turn').value=pairs.length
  $('preset').replaceChildren()
- tests.forEach((t,i)=>$('preset').add(new Option(t[0],i)))
+ tests.forEach((t,i)=>$('preset').add(new Option(t.name,i)))
  $('preset').add(new Option('Custom question','custom'))
  if(initialQuestion){
-  $('question').value=initialQuestion
-  $('expected').open=false;update()
- }else choose()
+  $('preset').add(new Option('Summary','summary'),0)
+  $('preset').value='summary'
+ }
+ choose()
 }
 const demos={
  harbor:{name:'Harbor Lights',questions:harborTests},
@@ -714,10 +741,10 @@ const demos={
 async function demo(){
  const id=$('dataset').value
  try{
-  const pairs=await api(id)
-  if(id!==$('dataset').value)return
   const {name,questions,prompt}=demos[id]
-  load(pairs,name,questions,prompt)
+  const [pairs,sets]=await Promise.all([api(id),prompt?api('extended-questions'):null])
+  if(id!==$('dataset').value)return
+  load(pairs,name,prompt?sets[id]:questions,prompt)
  }catch(e){$('status').textContent=e.message}
 }
 $('dataset').onchange=demo
@@ -851,10 +878,10 @@ $('cancelModel').onclick=()=>{
  if(modelState.loading)cancelModel()
  else{cancelState='queued';renderModelControls()}
 }
-function previewFor(prompt){
- const {windowOn,dictOn,keepAll,useBudget}=strategy()
+function previewFor(prompt,mode=$('mode').value,inputBudget=Number($('budget').value)){
+ const {windowOn,dictOn,keepAll,useBudget}=strategy(mode)
  // With no bounded memory, reserve just enough space for the required question.
- const budget=useBudget?Number($('budget').value):Math.max(1,Math.ceil(new TextEncoder().encode(prompt).length/4))
+ const budget=useBudget?inputBudget:Math.max(1,Math.ceil(new TextEncoder().encode(prompt).length/4))
  const settings={budget}
  if(windowOn)settings.sliding_window={enabled:true,max_tokens:budget,max_messages:2*Number($('recent').value),shorten_newest:true}
  if(dictOn)settings.dictionary_summary={enabled:true,cite_turns:true,...(keepAll?{keep_all:true}:{max_tokens:Number($('limit').value)})}
@@ -873,6 +900,7 @@ function contextName(){
  return $('source').textContent+' through turn '+$('turn').value+' · '+version
 }
 function updateScope(){
+ refreshCost()
  $('contextName').textContent=historyPairs.length?contextName():'Choose a transcript on Compare.'
  $('scope').textContent=$('variant').selectedIndex>0?
   'Every question uses these fixed notes. Notes generated for one question may omit other facts.':
@@ -979,7 +1007,8 @@ function batchContext(){
   name:contextName(),
   async prompts(question,progress,stopped){
    if(!fixed&&usesModel()){
-    const result=await buildMemory(question,progress,stopped)
+    const result=await buildMemory(buildOptions(question),progress,stopped)
+    inspectBuild(result,result.reused)
     if(!result.reused&&(!focused()||question===$('question').value.trim()))showMemory($('question').value.trim(),result)
     return {original:'Recent conversation:\n'+source+'\n\n'+question,optimized:result.text+'\n\n'+question,
      build:{...result.metrics,reused:result.reused}}
@@ -1035,6 +1064,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const items=JSON.parse(value)
   if(!Array.isArray(items)||!items.length||items.length>100||items.some(t=>
    !t||['question','expected'].some(k=>typeof t[k]!=='string'||!t[k].trim())||
+   (t.type!==undefined&&typeof t.type!=='string')||
    (t.turn!==undefined&&(!Number.isInteger(t.turn)||t.turn<1))))
    throw Error('Provide 1–100 entries with question and expected text.')
   return items
@@ -1062,6 +1092,228 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('runs').oninput=$('temperature').oninput=runsHint
  const judgeModel=()=>$('judge').value||$('model').value
  const asker=model=>(action,fields)=>api('evaluate',{action,llm:{provider:'local',model},...fields})
+ let comparison,halt=false
+ const progress=$('comparisonStatus')
+ for(const option of $('mode').options){
+  const label=document.createElement('label'),box=document.createElement('input')
+  box.type='checkbox';box.value=option.value
+  box.checked=['both','window','dict'].includes(box.value)
+  label.append(box,' '+option.text)
+  $('strategies').append(label)
+ }
+ function comparisonPlan(){
+  const raw=$('budgets').value.split(',').map(t=>t.trim()),budgets=raw.map(Number)
+  if(raw.length>6||new Set(budgets).size!==raw.length||
+     raw.some((s,i)=>!/^\d+$/.test(s)||!Number.isSafeInteger(budgets[i])||budgets[i]<1))
+   throw Error('Enter 1–6 distinct positive whole numbers separated by commas.')
+  const items=dataset($('testSet').value),turn=Number($('turn').value)
+  if(!Number.isInteger(turn)||turn<1||turn>historyPairs.length)throw Error('Choose a valid cutoff on Compare.')
+  const eligible=items.map((t,i)=>i).filter(i=>(items[i].turn??1)<=turn)
+  const setups=[]
+  let builds=0
+  function add(mode,name,budget=null){
+   const setup={mode,name,budget,buildCalls:0,status:'Not started',answers:[]}
+   setups.push(setup)
+   if(!usesModel(mode))return
+   setup.memory=buildOptions('',mode)
+   setup.questionAware=mode!=='graph'&&$('focused').checked
+   try{
+    builds+=memoryPlan(setup.memory)*(setup.questionAware?eligible.length:Number(eligible.length>0))
+   }catch(e){setup.error=e.message}
+  }
+  add('full','Full transcript')
+  for(const box of $('strategies').querySelectorAll(':checked')){
+   const mode=box.value,name=box.parentElement.textContent.trim()
+   for(const budget of strategy(mode).useBudget?budgets:[null])add(mode,name,budget)
+  }
+  const maxCalls=builds+2*eligible.length*setups.length
+  return {items,turn,eligible,setups,maxCalls,source:$('source').textContent,model:$('model').value,
+   judge:judgeModel(),temperature:Number($('temperature').value),recent:Number($('recent').value),
+   retention:$('retention').value,summaryTokens:Number($('limit').value)}
+ }
+ function updateCost(){
+  if(busy)return
+  const run=$('runComparison')
+  run.disabled=true
+  try{
+   const {setups,maxCalls,eligible,model}=comparisonPlan()
+   $('cost').textContent=setups.length+' setups · up to '+maxCalls+' model calls including builds and grading'
+   const issue=!eligible.length?'No questions through this cutoff':!model?'Select an answer model':
+    !$('temperature').validity.valid?'Check the answer temperature':''
+   if(issue)$('cost').textContent+=' · '+issue
+   run.disabled=!!issue
+  }catch(e){$('cost').textContent=e.message}
+ }
+ $('comparison').oninput=updateCost
+ $('temperature').addEventListener('input',updateCost)
+ refreshCost=updateCost
+ updateCost()
+ $('exportComparison').onclick=()=>save('comparison',comparison)
+ $('stopComparison').onclick=()=>{halt=true;progress.textContent='Stopping after this request…'}
+ async function runSetup(s,source){
+  const {items,eligible,model,judge,temperature}=comparison
+  const ask=asker(model),grade=asker(judge)
+  for(const i of eligible){
+   if(halt||s.error)break
+   const {question,expected}=items[i],result={number:i+1}
+   s.answers.push(result)
+   let prompt
+   try{
+    if(s.mode==='full')prompt='Recent conversation:\n'+source+'\n\n'+question
+    else if(s.memory){
+     const cfg=s.questionAware?{...s.memory,focus:question}:s.memory
+     const built=await buildMemory(cfg,progress,()=>halt,{onCall:()=>s.buildCalls++})
+     prompt=built.text+'\n\n'+question
+    }else if(s.mode==='none')prompt=question
+    else prompt=(await previewFor(question,s.mode,s.budget)).optimized
+    if(halt)break
+    const suffix=prompt.endsWith(question)?question:question.trim()
+    result.emptyMemory=noMemoryKept(prompt.slice(0,-suffix.length),s.mode)
+    result.estimatedTokens=estimateTokens(prompt)
+    progress.textContent=s.name+(s.budget?' · '+s.budget:'')+' · '+s.answers.length+' of '+eligible.length
+    Object.assign(result,await ask('answer',{prompt,answer_temperature:temperature,seed:1}))
+    if(!halt)Object.assign(result,await grade('grade',{question,expected,answer:result.answer}))
+   }catch(e){
+    result.error=e.message
+    if(s.memory&&!s.questionAware&&prompt===undefined)s.error=e.message
+   }
+  }
+  s.scored=s.answers.filter(a=>typeof a.correct==='boolean').length
+  s.status=halt?'Incomplete':!s.scored?'Failed':s.scored===eligible.length?'Finished':'Partial'
+ }
+ $('runComparison').onclick=async()=>{
+  comparison=comparisonPlan()
+  const unlock=lockControls(),source=batchContext().source
+  halt=false
+  $('stopComparison').hidden=$('stopComparison').disabled=false
+  $('exportComparison').hidden=$('comparisonTable').hidden=true
+  $('coverage').textContent=''
+  drawComparison([])
+  try{
+   for(const setup of comparison.setups){
+    if(halt)break
+    await runSetup(setup,source)
+   }
+   comparison.stopped=halt
+   summarizeComparison(comparison)
+   progress.textContent=halt?'Stopped':'Finished'
+   $('exportComparison').hidden=false
+  }finally{$('stopComparison').hidden=true;unlock()}
+ }
+ function summarizeComparison(data){
+  const active=data.setups.filter(s=>s.scored&&s.status!=='Incomplete')
+  // Index by dataset position so identical questions remain separate observations.
+  const shared=active.length?data.eligible.map((_,i)=>i).filter(i=>
+   active.every(s=>typeof s.answers[i]?.correct==='boolean')):[]
+  const n=shared.length
+  data.sharedQuestions=shared.map(i=>data.eligible[i]+1)
+  data.leftOut=data.items.length-n
+  const measured=n>0&&active.every(s=>shared.every(i=>Number.isFinite(s.answers[i].inputTokens)))
+  data.tokenSource=measured?'measured':'estimated'
+  for(const s of active){
+   if(!n)break
+   const rows=shared.map(i=>s.answers[i]),correct=rows.filter(a=>a.correct).length
+   const mean=key=>rows.reduce((sum,a)=>sum+a[key],0)/n
+   s.metrics={correct,total:n,accuracy:100*correct/n,meanTokens:mean(measured?'inputTokens':'estimatedTokens'),
+    meanSeconds:mean('seconds')}
+  }
+  $('coverage').textContent=n+' shared question'+(n===1?'':'s')+' · '+data.leftOut+' left out (including '+
+   (data.items.length-data.eligible.length)+' beyond cutoff) · '+(n?data.tokenSource+' prompt tokens':'No common scores to plot')
+  $('setupRows').replaceChildren()
+  for(const [i,s] of data.setups.entries()){
+   s.number=i+1
+   const tr=$('setupRows').insertRow(),m=s.metrics
+   const error=s.error||s.answers.find(a=>a.error)?.error
+   const empty=s.answers.filter(a=>a.emptyMemory).length
+   const status=[s.status,error,empty?'No memory kept in '+empty+' of '+s.answers.length+' prompts':''].filter(Boolean).join(' · ')
+   for(const value of [s.number,s.name,s.budget?.toLocaleString('en-US')??'—',m?m.correct+'/'+m.total+' ('+m.accuracy.toFixed(1)+'%)':'—',
+     m?m.meanTokens.toFixed(1):'—',m?m.meanSeconds.toFixed(2)+' s':'—',s.buildCalls,status])
+    tr.insertCell().textContent=value
+  }
+  $('comparisonTable').hidden=false
+  drawComparison(n?active:[])
+ }
+ let plotted=[],plotWidth
+ new ResizeObserver(()=>{
+  if(plotted.length&&plotWidth!==$('plot').clientWidth)drawComparison(plotted)
+ }).observe($('plot'))
+ function drawComparison(setups){
+  plotted=setups
+  const plot=$('plot'),tip=$('plotTip'),width=plot.clientWidth
+  plotWidth=width
+  plot.replaceChildren(tip);tip.hidden=true
+  if(!setups.length||!width)return
+  const left=52,right=width-24,top=24,bottom=top+Math.max(260,24*setups.length)
+  const highest=Math.max(1,...setups.map(s=>s.metrics.meanTokens)),narrow=width<500
+  // Round the axis up to a readable step.
+  const rough=highest/(narrow?3:5),power=10**Math.floor(Math.log10(rough))
+  const step=Math.max(1,power*[1,2,5,10].find(n=>n*power>=rough)),max=Math.ceil(highest/step)*step
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('role','img')
+  svg.setAttribute('aria-label','Accuracy against mean prompt tokens for '+setups.length+' setups. Values are listed in the table below.')
+  svg.setAttribute('viewBox','0 0 '+width+' '+(bottom+60))
+  plot.append(svg)
+  function mark(tag,attrs,text){
+   const el=document.createElementNS(svg.namespaceURI,tag)
+   for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v)
+   if(text!==undefined)el.textContent=text
+   svg.append(el)
+   return el
+  }
+  const line=(x1,y1,x2,y2,stroke='#e5eaf1',size=1)=>mark('line',{x1,y1,x2,y2,stroke,'stroke-width':size})
+  const label=(x,y,text,anchor='middle')=>mark('text',{x,y,'text-anchor':anchor},text)
+  const x=t=>left+t/max*(right-left),y=a=>bottom-a/100*(bottom-top)
+  for(let a=0;a<=100;a+=25){
+   line(left,y(a),right,y(a));label(left-8,y(a)+4,a+'%','end')
+  }
+  for(let t=0;t<=max;t+=step){
+   line(x(t),top,x(t),bottom)
+   label(x(t),bottom+20,t.toLocaleString('en-US'))
+  }
+  label((left+right)/2,bottom+44,'Mean prompt tokens'+(narrow?' · numbers match the table':''))
+  label(-(top+bottom)/2,11,'Accuracy').setAttribute('transform','rotate(-90)')
+  const points=setups.map(s=>({s,x:x(s.metrics.meanTokens),y:y(s.metrics.accuracy),
+   name:s.name+(s.budget?' · '+s.budget.toLocaleString('en-US'):'')}))
+  const previous=new Map()
+  for(const p of points.filter(p=>p.s.budget).sort((a,b)=>a.s.budget-b.s.budget)){
+   const last=previous.get(p.s.mode)
+   if(last)line(last.x,last.y,p.x,p.y,'#b9c8f5',2)
+   previous.set(p.s.mode,p)
+  }
+  // Place each label on the nearest row that is free of other labels, even for exact ties.
+  const slots=Array.from({length:Math.floor((bottom-top)/19)},(_,i)=>top+10+i*19)
+  const placed=[]
+  for(const p of points){
+   const text=p.text=label(0,0,narrow?'#'+p.s.number:p.name,'start')
+   const length=text.getComputedTextLength(),w=Math.min(length,right-left-4)
+   if(length>w){
+    text.setAttribute('textLength',w);text.setAttribute('lengthAdjust','spacingAndGlyphs')
+   }
+   const tx=Math.max(left+2,Math.min(right-w-2,p.x+12))
+   const penalty=v=>Math.abs(v-p.y)+(points.some(q=>Math.abs(q.y-v)<14&&q.x>tx-10&&q.x<tx+w+10)?bottom:0)
+   const free=v=>!placed.some(q=>q.y===v&&q.x<tx+w+4&&q.x+q.w+4>tx)
+   const ty=slots.filter(free).sort((a,b)=>penalty(a)-penalty(b))[0]
+   placed.push({x:tx,y:ty,w})
+   text.setAttribute('x',tx);text.setAttribute('y',ty+4)
+   line(p.x,p.y,Math.max(tx,Math.min(tx+w,p.x)),ty,'#b8c4d6')
+  }
+  for(const p of points){
+   const {s,x,y,name}=p,m=s.metrics
+   const info='#'+s.number+' '+name+' · '+m.correct+'/'+m.total+' correct · '+m.meanTokens.toFixed(1)+' tokens'
+   p.text.setAttribute('class','pointLabel')
+   svg.append(p.text)
+   mark('circle',{cx:x,cy:y,r:5,fill:s.mode==='full'?'#53657b':'#284bc7',stroke:'white','stroke-width':2})
+   const hit=mark('circle',{cx:x,cy:y,r:12,fill:'transparent',tabindex:0,'aria-label':info})
+   for(const target of [hit,p.text]){
+    target.onmouseenter=target.onfocus=()=>{
+     tip.textContent=info;tip.hidden=false
+     tip.style.left=Math.max(0,Math.min(width-tip.offsetWidth,x-12))+'px'
+     tip.style.top=(y<60?y+15:y-tip.offsetHeight-10)+'px'
+    }
+    target.onmouseleave=target.onblur=()=>tip.hidden=true
+   }
+  }
+ }
  $('regrade').onclick=async()=>{
   busy=true
   const controls=[...document.querySelectorAll('button,input,textarea,select')].filter(el=>!el.disabled&&el!==$('stop'))
@@ -1174,7 +1426,7 @@ document.addEventListener('DOMContentLoaded',()=>{
          snapshot.contexts.push(entry)
          byText.set(text,entry)
         }
-        entry.questions.push({number:row.number,question})
+        entry.questions.push({number:row.number,question,type:test.type})
        }
       }
       const result=row[side]={inputTokens:Math.ceil(new TextEncoder().encode(prompt).length/4)}
@@ -1287,6 +1539,21 @@ function renderResults(report){
   $(side+'Meter').style.width=(accuracy||0)+'%'
   $(side+'Totals').textContent=counts
   lines.push(side.toUpperCase()+' · '+counts+' · '+percent+' accuracy')
+ }
+ const types=[...new Set(rows.map(r=>r.test.type).filter(Boolean))]
+ $('typeAccuracy').hidden=!types.length
+ if(types.length){
+  const byType=metrics.byType=Object.create(null)
+  $('typeAccuracy').textContent='Accuracy by type\n'+types.map(type=>{
+   const group=byType[type]={}
+   return type+' · '+sides.map(side=>{
+    const scored=rows.filter(r=>r.test.type===type&&typeof r[side]?.correct==='boolean')
+    const correct=scored.filter(r=>r[side].correct).length,total=scored.length
+    const accuracy=total?100*correct/total:null
+    group[side]={correct,total,accuracy}
+    return side+' '+correct+'/'+total+(total?' ('+accuracy.toFixed(1)+'%)':'')
+   }).join(' · ')
+  }).join('\n')
  }
  const pairs=rows.filter(r=>outcomes.includes(r.outcome))
  const n=pairs.length

@@ -1,0 +1,344 @@
+{
+  "harbor-extended": [
+    {
+      "name": "Approval threshold",
+      "question": "Who must approve festival financial commitments above $2,000?",
+      "expected": "Evelyn Hart.",
+      "turn": 1,
+      "type": "early",
+      "evidence": [
+        {
+          "turn": 1,
+          "quote": "The library director, Evelyn Hart, will approve financial commitments above $2,000"
+        }
+      ]
+    },
+    {
+      "name": "Guide deadline",
+      "question": "When is the final event description due for the printed heritage weekend guide?",
+      "expected": "30 June 2027.",
+      "turn": 2,
+      "type": "early",
+      "evidence": [
+        {
+          "turn": 2,
+          "quote": "submit a final event description by 30 June 2027"
+        }
+      ]
+    },
+    {
+      "name": "Wheelchair positions",
+      "question": "How many wheelchair positions are included in Riverside’s 240 seats?",
+      "expected": "Eight.",
+      "turn": 4,
+      "type": "early",
+      "evidence": [
+        {
+          "turn": 4,
+          "quote": "the venue's 240 seats include eight wheelchair positions"
+        }
+      ]
+    },
+    {
+      "name": "Technician fee",
+      "question": "What fee was agreed for the Riverside projection technician?",
+      "expected": "$750.",
+      "turn": 4,
+      "type": "correction",
+      "evidence": [
+        {
+          "turn": 3,
+          "quote": "an additional projection technician for approximately $900"
+        },
+        {
+          "turn": 4,
+          "quote": "he negotiated a technician fee of $750 rather than the original $900 estimate"
+        }
+      ]
+    },
+    {
+      "name": "Sponsor allocation",
+      "question": "How many seats are reserved for sponsors after North Pier’s release?",
+      "expected": "Two.",
+      "turn": 13,
+      "type": "correction",
+      "evidence": [
+        {
+          "turn": 4,
+          "quote": "six for sponsors"
+        },
+        {
+          "turn": 13,
+          "quote": "North Pier has formally released four of its six reserved seats."
+        },
+        {
+          "turn": 13,
+          "quote": "two sponsor seats"
+        }
+      ]
+    },
+    {
+      "name": "Community allocation",
+      "question": "How many free community tickets are allocated after the approved expansion?",
+      "expected": "52.",
+      "turn": 13,
+      "type": "correction",
+      "evidence": [
+        {
+          "turn": 6,
+          "quote": "The 40 community access tickets will be distributed"
+        },
+        {
+          "turn": 13,
+          "quote": "Evelyn has approved adding 12 community tickets"
+        },
+        {
+          "turn": 13,
+          "quote": "distributed all 52 free tickets"
+        }
+      ]
+    },
+    {
+      "name": "Venue costs",
+      "question": "How much less was Riverside’s agreed rental plus technician fee than Maritime Hall’s quoted rental including basic technical staffing?",
+      "expected": "$650.",
+      "turn": 4,
+      "type": "multi-turn",
+      "evidence": [
+        {
+          "turn": 3,
+          "quote": "The rental is $6,800, including basic technical staffing"
+        },
+        {
+          "turn": 4,
+          "quote": "The revised production cost is $5,400 for rental plus $750 for the independently booked technician, totaling $6,150."
+        }
+      ]
+    },
+    {
+      "name": "Panel reduction",
+      "question": "By how many minutes was the filmmaker panel shortened from its original duration to its approved duration?",
+      "expected": "10 minutes.",
+      "turn": 9,
+      "type": "multi-turn",
+      "evidence": [
+        {
+          "turn": 7,
+          "quote": "The filmmaker panel should last 35 minutes"
+        },
+        {
+          "turn": 9,
+          "quote": "the panel is now 25 minutes"
+        }
+      ]
+    },
+    {
+      "name": "Closing overrun",
+      "question": "How many minutes later than the final pre-festival projection did the closing actually end?",
+      "expected": "Two minutes.",
+      "turn": 15,
+      "type": "multi-turn",
+      "evidence": [
+        {
+          "turn": 14,
+          "quote": "the expected finish is 10:10 p.m."
+        },
+        {
+          "turn": 15,
+          "quote": "The final closing ended at 10:12 p.m."
+        }
+      ]
+    },
+    {
+      "name": "Street address",
+      "question": "What is the street address of Riverside Arts Center?",
+      "expected": "The conversation does not say.",
+      "turn": 15,
+      "type": "unanswerable",
+      "evidence": []
+    },
+    {
+      "name": "Documentary title",
+      "question": "What was the title of the replacement documentary in Block B?",
+      "expected": "The conversation does not say.",
+      "turn": 15,
+      "type": "unanswerable",
+      "evidence": []
+    },
+    {
+      "name": "Backup drive",
+      "question": "What brand of backup drive did Sofia use for the film files?",
+      "expected": "The conversation does not say.",
+      "turn": 15,
+      "type": "unanswerable",
+      "evidence": []
+    }
+  ],
+  "production-migration": [
+    {
+      "name": "Order volume",
+      "question": "About how many orders does Northline process on a normal day?",
+      "expected": "18,000.",
+      "turn": 1,
+      "type": "early",
+      "evidence": [
+        {
+          "turn": 1,
+          "quote": "We process around 18,000 orders on a normal day"
+        }
+      ]
+    },
+    {
+      "name": "Customer sessions",
+      "question": "Where does the order application store customer sessions?",
+      "expected": "Signed cookies.",
+      "turn": 3,
+      "type": "early",
+      "evidence": [
+        {
+          "turn": 3,
+          "quote": "Customer sessions are stored in signed cookies"
+        }
+      ]
+    },
+    {
+      "name": "QA availability",
+      "question": "Which weekdays could Marcus spend on the migration before August?",
+      "expected": "Tuesdays and Thursdays.",
+      "turn": 4,
+      "type": "early",
+      "evidence": [
+        {
+          "turn": 4,
+          "quote": "Marcus, can only spend Tuesdays and Thursdays on the migration until August"
+        }
+      ]
+    },
+    {
+      "name": "Migration budget",
+      "question": "What is the revised one-time migration budget authorized by Daniel?",
+      "expected": "$35,000.",
+      "turn": 6,
+      "type": "correction",
+      "evidence": [
+        {
+          "turn": 1,
+          "quote": "provisionally approved $42,000 in one-time migration spending"
+        },
+        {
+          "turn": 6,
+          "quote": "he has reduced the available one-time migration budget from $42,000 to $35,000"
+        }
+      ]
+    },
+    {
+      "name": "Freeze date",
+      "question": "On what date does the revised commercial infrastructure freeze begin?",
+      "expected": "October 25.",
+      "turn": 9,
+      "type": "correction",
+      "evidence": [
+        {
+          "turn": 1,
+          "quote": "November 1 is the beginning of the business freeze"
+        },
+        {
+          "turn": 9,
+          "quote": "the infrastructure freeze now begins October 25 instead of November 1"
+        }
+      ]
+    },
+    {
+      "name": "Cutover date",
+      "question": "What was the final confirmed production cutover date?",
+      "expected": "October 10, 2027.",
+      "turn": 14,
+      "type": "correction",
+      "evidence": [
+        {
+          "turn": 1,
+          "quote": "Our target production cutover is October 16, 2027"
+        },
+        {
+          "turn": 14,
+          "quote": "The production cutover is confirmed for October 10, 2027"
+        }
+      ]
+    },
+    {
+      "name": "Lock gap",
+      "question": "By how many minutes did the longest shipment confirmation duration reported in the production metrics exceed the original Redis lock lifetime?",
+      "expected": "Two minutes.",
+      "turn": 5,
+      "type": "multi-turn",
+      "evidence": [
+        {
+          "turn": 3,
+          "quote": "The shipment confirmation lock has a ten-minute expiration"
+        },
+        {
+          "turn": 5,
+          "quote": "the shipment confirmation jobs sometimes run for twelve minutes"
+        }
+      ]
+    },
+    {
+      "name": "Burst improvement",
+      "question": "By how many percentage points did the burst error rate fall between the first serious load test and the subsequent production-scale test?",
+      "expected": "0.98 percentage points.",
+      "turn": 13,
+      "type": "multi-turn",
+      "evidence": [
+        {
+          "turn": 11,
+          "quote": "the error rate reached 1.3 percent"
+        },
+        {
+          "turn": 13,
+          "quote": "Burst p95 was 810 milliseconds with 0.32 percent errors."
+        }
+      ]
+    },
+    {
+      "name": "Queue recovery",
+      "question": "How many minutes faster did the long-task queue recover in the production-scale test than in the first serious load test?",
+      "expected": "Four minutes.",
+      "turn": 13,
+      "type": "multi-turn",
+      "evidence": [
+        {
+          "turn": 11,
+          "quote": "The long-task queue took twenty-eight minutes."
+        },
+        {
+          "turn": 13,
+          "quote": "long-task recovery took twenty-four minutes."
+        }
+      ]
+    },
+    {
+      "name": "AWS region",
+      "question": "Which AWS region hosts the production EKS cluster?",
+      "expected": "The conversation does not say.",
+      "turn": 15,
+      "type": "unanswerable",
+      "evidence": []
+    },
+    {
+      "name": "Database version",
+      "question": "Which PostgreSQL major version is running on the production RDS instance?",
+      "expected": "The conversation does not say.",
+      "turn": 15,
+      "type": "unanswerable",
+      "evidence": []
+    },
+    {
+      "name": "Cluster name",
+      "question": "What is the name of the production EKS cluster?",
+      "expected": "The conversation does not say.",
+      "turn": 15,
+      "type": "unanswerable",
+      "evidence": []
+    }
+  ]
+}

@@ -91,6 +91,8 @@ class MemoryHandler(Handler):
             if self.command == "GET":
                 if self.path == "/":
                     return self.respond((ROOT / "memory_dashboard.html").read_bytes())
+                if self.path == "/extended-questions":
+                    return self.respond(json.loads((ROOT / "tests/extended_demo_questions.json").read_text(encoding="utf8")))
                 if self.path in DEMO_FILES:
                     return self.respond(parse(DEMO_FILES[self.path].read_text(encoding="utf8")))
                 if self.path == "/downloads":

@@ -473,6 +473,12 @@ Choose **Harbor Lights** (52 turns, 12 questions) or **Atlas Billing**
 through last-minute changes. For example, compare the venue before and after
 turn 16 to see whether the latest booking replaces the provisional one.
 
+**Harbor Lights (extended)** and **Production migration** open with a summary
+prompt. Each has 12 separate evaluation questions covering early facts,
+corrections, multi-turn reasoning and unanswered questions. Review their turn
+references and quotes in the dataset JSON. Typed batches show accuracy by type
+for each side and export it in `metrics.byType`.
+
 Open **Evaluation** and click **Run all questions** to compare both contexts for every preset.
 Automatic mode rebuilds the optimized prompt for each question using the
 current settings. Edited or generated notes stay fixed across questions.
@@ -532,3 +538,17 @@ Select an outcome to filter question details without changing the totals.
 **Skipped** means the selected history ends too early. **Unscored** in the
 filter covers other incomplete pairs, including request failures.
 JSON exports include these calculations under `metrics`.
+
+### Compare strategies
+
+On **Evaluation**, choose strategies and enter up to six distinct positive integer
+budgets. Only strategies with an active input budget repeat for each value.
+Check the maximum model calls before running. The estimate includes grading and
+uncached builds. Each eligible question runs once per setup, including one full
+transcript baseline. Comparisons use automatic memory with the settings from
+**Compare**, leaving edits and batch results intact.
+
+The plot and table use questions scored by every completed setup with scores.
+Counts are measured only when available throughout that shared set. **Stop**
+keeps finished setups and excludes the interrupted one. **Export comparison**
+saves the questions, answers, errors and metrics as JSON.
