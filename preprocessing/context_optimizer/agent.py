@@ -3,8 +3,8 @@ import re
 from time import perf_counter
 
 from preprocessing.dictionary_summary import select as summarize_history
-from preprocessing.sliding_window import select as select_window
-from preprocessing.sliding_window.agent import render as render_turn
+from preprocessing.sliding_window import select as select_window, shorten
+from preprocessing.sliding_window.agent import MIN_EXCERPT, render as render_turn
 
 
 # Settings validation now lives in preprocessing.settings so the dashboard can use it independently.
@@ -52,6 +52,7 @@ def optimize(prompt, context="", *, system="", budget=2048, deduplicate=True, su
     remaining = 4 * budget - size(system) - size(render(selected.values()))
     before = estimate(render(blocks))
     turns = entries = 0
+    shortened = False
     window = sliding_window or {}
     summary = dictionary_summary or {}
     if history and (window.get("enabled") or summary.get("enabled")):
@@ -59,20 +60,38 @@ def optimize(prompt, context="", *, system="", budget=2048, deduplicate=True, su
                 not isinstance(t, dict) or not all(isinstance(t.get(k), str)
                 for k in ("user", "assistant")) for t in history):
             raise ValueError("History must contain up to 500 user and assistant pairs.")
-        window_label = "Recent conversation:\n"
-        dict_label = "Earlier user facts:\n"
+        cite = summary.get("enabled") and summary.get("cite_turns", False)
+        def window_heading(first):
+            return f"Recent conversation (turns {first}–{len(history)}):\n" if cite else "Recent conversation:\n"
+        window_label = window_heading(len(history))
+        dict_label = ("Earlier user facts, with the turn that stated each one. Later turns may have changed them:\n"
+                      if cite else "Earlier user facts:\n")
         before = estimate(window_label + "\n\n".join(map(render_turn, history)) + "\n\n" + render(blocks))
         if window.get("enabled"):
-            text, turns = select_window(history, max_messages=window["max_messages"],
-                max_bytes=min(window["max_tokens"] * 4, remaining - size(window_label) - 2))
+            space = min(window["max_tokens"] * 4, remaining - size(window_label) - 2)
+            text, turns = select_window(history, max_messages=window["max_messages"], max_bytes=space)
+            if not text and window.get("shorten_newest") and window["max_messages"] >= 2:
+                if summary.get("enabled") and not summary.get("keep_all"):
+                    # Leave enough for shorten(), including the turn labels.
+                    minimum = MIN_EXCERPT + size(render_turn(dict(user="", assistant="")))
+                    available = remaining - size(window_label) - size(dict_label) - 4
+                    facts, _ = summarize_history(history, cite_turns=cite,
+                                                 max_bytes=min(summary["max_tokens"] * 4, space // 2,
+                                                               available - minimum))
+                    if facts:
+                        space = min(space, available - size(facts))
+                text = shorten(history[-1], space)
+                shortened = bool(text)
+                turns = int(shortened)
             if text:
-                memory = window_label + text + "\n\n"
+                memory = window_heading(len(history) - turns + 1) + text + "\n\n"
                 remaining -= size(memory)
         if summary.get("enabled"):
             # Keep the window bounded even when dictionary facts can exceed the budget.
             limit = None if summary.get("keep_all") else min(
                 summary["max_tokens"] * 4, remaining - size(dict_label) - 2)
-            text, entries = summarize_history(history, recent=turns, max_bytes=limit)
+            text, entries = summarize_history(history, recent=0 if shortened else turns,
+                                              max_bytes=limit, cite_turns=cite)
             if text:
                 prefix = dict_label + text + "\n\n"
                 memory = prefix + memory
@@ -109,6 +128,6 @@ def optimize(prompt, context="", *, system="", budget=2048, deduplicate=True, su
     saved = max(0, before - after)
     return dict(prompt=result, before=before, after=after, saved=saved,
                 saved_percent=round(saved / before * 100, 1) if before else 0,
-                retained_turns=turns, dictionary_entries=entries,
+                retained_turns=turns, shortened_turn=shortened, dictionary_entries=entries,
                 changes=[dict(paragraph=i+1, reason=reasons[i]) for i in sorted(reasons)],
                 ms=round((perf_counter()-start)*1000, 3))

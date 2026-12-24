@@ -52,6 +52,8 @@ def request(options, path, payload=None):
             conn.request("POST" if body else "GET", url.path+path, body, headers)
             result = conn.getresponse()
             if result.status != 200:
+                if provider == "local":
+                    check_overflow(result.read())
                 raise ValueError(f"Model server returned HTTP {result.status}. Check the endpoint, model and credentials.")
             response = result.read()
         finally:
@@ -59,6 +61,30 @@ def request(options, path, payload=None):
         return json.loads(response)
     except (OSError, http.client.HTTPException, json.JSONDecodeError):
         raise ValueError("Model request failed. Check the server, model and connection.") from None
+
+
+def check_overflow(body):
+    """Explain llama-server's rejection of a prompt that exceeds its context."""
+    try:
+        error = json.loads(body)["error"]
+        if error["type"] != "exceed_context_size_error":
+            return
+        needed, limit = error["n_prompt_tokens"], error["n_ctx"]
+    except (ValueError, KeyError, TypeError):
+        return
+    raise ValueError(f"The prompt needs {needed:,} tokens but the model was loaded with a "
+                     f"{limit:,}-token context. Load it with a larger context or shorten the input.")
+
+
+def context_limits(options):
+    """Return the loaded context size of each model that reports one (llama.cpp or vLLM)."""
+    limits = {}
+    for item in request(options, "/models")["data"]:
+        meta = item.get("meta")
+        limit = item.get("max_model_len") or (meta.get("n_ctx") if isinstance(meta, dict) else None)
+        if type(limit) is int and limit > 0:
+            limits[item["id"]] = limit
+    return limits
 
 
 def models(options):
@@ -69,7 +95,8 @@ def models(options):
     return [item["id"] for item in data["data"]]
 
 
-def complete(options, prompt, system=""):
+def complete(options, prompt, system="", stats=None):
+    """Return the reply. A stats dict receives token counts when a compatible server reports them."""
     model = options["model"].strip()
     if not model or not prompt.strip():
         raise ValueError("Enter a model and prompt.")
@@ -100,9 +127,19 @@ def complete(options, prompt, system=""):
             if type(limit) is not int or limit < 1:
                 raise ValueError("Choose a positive output token limit.")
             payload["max_tokens"] = limit
-        choices = request(options, "/chat/completions", payload)["choices"]
+        if provider == "local":
+            payload.update({k: options[k] for k in ("temperature", "seed") if options.get(k) is not None})
+        data = request(options, "/chat/completions", payload)
+        choices = data["choices"]
+        usage = data.get("usage")
+        if stats is not None and isinstance(usage, dict):
+            for name, key in (("inputTokens", "prompt_tokens"), ("outputTokens", "completion_tokens")):
+                if type(usage.get(key)) is int:
+                    stats[name] = usage[key]
         if not choices:
             raise ValueError("No completion returned.")
+        if stats is not None and choices[0].get("finish_reason") == "length":
+            stats["truncated"] = True
         if provider == "local" and "max_tokens" in options and choices[0].get("finish_reason") == "length":
             raise ValueError("The model truncated its response. Increase the output limit or shorten the input.")
         message = choices[0]["message"]

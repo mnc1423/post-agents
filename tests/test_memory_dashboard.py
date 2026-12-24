@@ -1,6 +1,7 @@
 import unittest
 
-from memory_dashboard import DEMO, HARBOR, compare, parse
+from memory_dashboard import DEMO, DEMO_FILES, HARBOR, compare, parse
+from preprocessing.sliding_window.agent import excerpt, shorten
 
 
 class MemoryDashboardTests(unittest.TestCase):
@@ -69,3 +70,71 @@ class MemoryDashboardTests(unittest.TestCase):
         facts["keep_all"] = "false"
         with self.assertRaises(ValueError):
             compare(data)
+
+    def test_oversized_newest_turn_is_shortened(self):
+        for name in ("/harbor-extended", "/production-migration"):
+            history = parse(DEMO_FILES[name].read_text(encoding="utf8"))
+            window = dict(enabled=True, max_tokens=1024, max_messages=8)
+            settings = dict(budget=1024, sliding_window=window)
+            data = dict(history=history, prompt="What is the plan?", settings=settings)
+            with self.subTest(name):
+                self.assertEqual(compare(data)["retained"], 0)
+                window["shorten_newest"] = True
+                settings["dictionary_summary"] = dict(enabled=True, max_tokens=256, cite_turns=True)
+                result = compare(data)
+                self.assertEqual((result["retained"], result["shortened"]), (1, True))
+                self.assertLessEqual(result["after"], 1024)
+                self.assertIn("[…]", result["optimized"])
+                self.assertIn("\nAssistant: ", result["optimized"])
+                self.assertEqual("[turn 1]" in result["optimized"], name == "/harbor-extended")
+
+    def test_newest_excerpt_takes_priority_over_facts(self):
+        history = [dict(user="City: Seoul", assistant="OK"),
+                   dict(user="Actually, we moved to Paris. " + "word " * 300, assistant="OK")]
+        for budget, facts in ((80, 0), (100, 1)):
+            settings = dict(budget=budget, sliding_window=dict(enabled=True, shorten_newest=True),
+                            dictionary_summary=dict(enabled=True, cite_turns=True))
+            result = compare(dict(history=history, prompt="Where?", settings=settings))
+            self.assertTrue(result["shortened"])
+            self.assertIn("moved to Paris", result["optimized"])
+            self.assertEqual(result["facts"], facts)
+            self.assertLessEqual(result["after"], budget)
+
+    def test_facts_from_a_shortened_turn_stay_in_the_dictionary(self):
+        history = [dict(user="word " * 400 + "\nCity: Seoul\n" + "word " * 400, assistant="OK")]
+        data = dict(history=history, prompt="Where?", settings=dict(
+            budget=256, sliding_window=dict(enabled=True, shorten_newest=True),
+            dictionary_summary=dict(enabled=True)))
+        result = compare(data)
+        self.assertTrue(result["shortened"])
+        self.assertIn('"city": "Seoul"', result["optimized"])
+        self.assertLessEqual(result["after"], 256)
+
+    def test_excerpt_limits(self):
+        self.assertEqual(excerpt("short", 5), "short")
+        self.assertEqual(shorten(dict(user="a " * 500, assistant="b"), 50), "")
+        numbers = " ".join(str(n) for n in range(10000, 10400))
+        for text in (numbers, "서울 회의 " * 200, "漢字" * 400 + "\n" + "漢字" * 400):
+            for limit in range(20, 300, 7):
+                result = excerpt(text, limit)
+                self.assertLessEqual(len(result.encode()), limit)
+                if text is numbers:
+                    self.assertLessEqual(set(result.split()) - {"[…]"}, set(numbers.split()))
+        # Text without spaces must not be dropped back to its last line break.
+        self.assertGreater(len(excerpt("漢字\n" + "漢字" * 400, 600)), 180)
+
+    def test_prose_corrections_are_visible_beside_cited_facts(self):
+        history = parse(DEMO_FILES["/corrections"].read_text(encoding="utf8"))
+        settings = dict(dictionary_summary=dict(enabled=True, cite_turns=True))
+        facts = compare(dict(history=history, prompt="Where?", settings=settings))["optimized"]
+        self.assertIn("2 pm", history[9]["user"])
+        self.assertNotIn(":", history[9]["user"])
+        self.assertNotIn("[turn 10]", facts)
+        # The rule-based dictionary misses prose, so its facts must show their age.
+        self.assertIn("Pier 9 [turn 1]", facts)
+        self.assertIn("36 [turn 12]", facts)
+        self.assertNotIn("Hall 4", facts)
+        settings["sliding_window"] = dict(enabled=True, max_messages=18)
+        both = compare(dict(history=history, prompt="Where?", settings=settings))["optimized"]
+        self.assertIn("Recent conversation (turns 4–12):", both)
+        self.assertIn("moving to Hall 4", both)

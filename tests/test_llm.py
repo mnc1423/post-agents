@@ -118,3 +118,40 @@ class GenerationTests(unittest.TestCase):
         request.return_value["choices"][0]["finish_reason"] = "length"
         with self.assertRaisesRegex(ValueError, "truncated"):
             llm.complete(options, "notes")
+
+    @patch("llm.request")
+    def test_local_sampling_and_usage(self, request):
+        request.return_value = {"choices": [{"message": {"content": "Hi"}}],
+                                "usage": {"prompt_tokens": 21, "completion_tokens": 2}}
+        stats = {}
+        options = dict(provider="local", model="test", temperature=0, seed=1)
+        self.assertEqual(llm.complete(options, "Q", stats=stats), "Hi")
+        payload = request.call_args.args[2]
+        self.assertEqual((payload["temperature"], payload["seed"]), (0, 1))
+        self.assertEqual(stats, dict(inputTokens=21, outputTokens=2))
+        del request.return_value["usage"]
+        stats = {}
+        llm.complete(dict(provider="local", model="test"), "Q", stats=stats)
+        self.assertNotIn("temperature", request.call_args.args[2])
+        self.assertEqual(stats, {})
+
+    @patch("http.client.HTTPConnection")
+    def test_context_overflow_is_explained(self, connection):
+        reply = connection.return_value.getresponse.return_value
+        reply.status = 400
+        options = dict(provider="local", model="test", base="http://127.0.0.1:1")
+        reply.read.return_value = json.dumps(dict(error=dict(
+            type="exceed_context_size_error", n_prompt_tokens=6012, n_ctx=4096))).encode()
+        with self.assertRaisesRegex(ValueError, "6,012 tokens.*4,096-token"):
+            llm.complete(options, "Q")
+        for body in (b"oops", b'{"error":"text"}', b"[]"):
+            reply.read.return_value = body
+            with self.assertRaisesRegex(ValueError, "HTTP 400"):
+                llm.complete(options, "Q")
+
+    @patch("llm.request")
+    def test_context_limits(self, request):
+        request.return_value = {"data": [dict(id="llama", meta=dict(n_ctx=4096, n_ctx_train=262144)),
+                                         dict(id="vllm", max_model_len=8192), dict(id="other"),
+                                         dict(id="empty", meta=None)]}
+        self.assertEqual(llm.context_limits(dict(provider="local")), dict(llama=4096, vllm=8192))

@@ -12,7 +12,7 @@ def settings(overrides=None):
             raise ValueError("Invalid memory settings")
         defaults.update(custom)
         for key, value in defaults.items():
-            if key in ("enabled", "keep_all"):
+            if key in ("enabled", "keep_all", "cite_turns", "shorten_newest"):
                 if type(value) is not bool:
                     raise ValueError("Memory switches must be true or false.")
             elif type(value) is not int or value < 1:

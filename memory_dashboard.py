@@ -7,7 +7,7 @@ from time import perf_counter
 from http.server import ThreadingHTTPServer
 
 import llm
-from local_models import LocalServer
+from local_models import DEFAULT_CONTEXT, LocalServer
 from evaluation import evaluate
 from knowledge_graph import build_graph
 from dashboard import Handler
@@ -22,6 +22,7 @@ HARBOR = ROOT / "tests/harbor_lights_demo.txt"
 DEMO_FILES = {
     "/demo": DEMO,
     "/harbor": HARBOR,
+    "/corrections": ROOT / "tests/prose_corrections_demo.txt",
     "/harbor-extended": ROOT / "tests/harbor_lights_conversation.txt",
     "/production-migration": ROOT / "tests/production_migration_conversation.txt",
 }
@@ -56,7 +57,7 @@ def compare(data):
     original = "Recent conversation:\n" + "\n\n".join(map(render, history)) + "\n\n" + prompt
     before = (len(original.encode()) + 3) // 4
     return dict(original=original, optimized=result["prompt"], before=before, after=result["after"],
-                retained=result["retained_turns"], facts=result["dictionary_entries"])
+                retained=result["retained_turns"], shortened=result.get("shortened_turn", False), facts=result["dictionary_entries"])
 
 
 def graph(data):
@@ -95,13 +96,15 @@ class MemoryHandler(Handler):
                     return self.respond(launcher.state())
                 if self.path == "/models":
                     return self.respond(llm.models(dict(provider="local")))
+                if self.path == "/limits":
+                    return self.respond(llm.context_limits(dict(provider="local")))
             elif self.headers.get("X-Editor") == "1":
                 size = int(self.headers.get("Content-Length", 0))
                 if not 0 < size <= 1000000:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
                 if self.path == "/load-model":
-                    launcher.change(data["key"])
+                    launcher.change(data["key"], data.get("context", DEFAULT_CONTEXT))
                     return self.respond(dict(ok=True))
                 if self.path == "/unload-model":
                     launcher.change(None)
@@ -119,8 +122,9 @@ class MemoryHandler(Handler):
                     options = dict(provider="local", model=data["model"])
                     if "max_tokens" in data:
                         options["max_tokens"] = data["max_tokens"]
-                    answer = llm.complete(options, data["prompt"])
-                    return self.respond(dict(answer=answer, seconds=round(perf_counter()-start, 2)))
+                    stats = {}
+                    answer = llm.complete(options, data["prompt"], stats=stats)
+                    return self.respond(dict(answer=answer, seconds=round(perf_counter()-start, 2), **stats))
             self.send_error(404)
         except (TypeError, ValueError, KeyError, OSError, AttributeError) as exc:
             self.respond(dict(error=str(exc)), 400)

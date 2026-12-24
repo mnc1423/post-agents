@@ -6,6 +6,15 @@ from evaluation import evaluate, questions
 
 
 class EvaluationTests(unittest.TestCase):
+    @patch("llm.request")
+    def test_truncated_answer_is_not_graded(self, request):
+        import llm
+        request.return_value = {"choices": [dict(finish_reason="length", message=dict(content="Partial"))]}
+        options = dict(provider="local", model="test")
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            evaluate(dict(action="answer", prompt="Q"), options)
+        self.assertEqual(llm.complete(options, "Q"), "Partial")
+
     @patch("evaluation.llm.complete")
     def test_generation_uses_original_and_checks_evidence(self, complete):
         item = dict(question="Which city?", expected="Seoul", quote="City: Seoul")
@@ -37,6 +46,25 @@ class EvaluationTests(unittest.TestCase):
             complete.return_value = invalid
             with self.assertRaises(ValueError):
                 evaluate(data, {})
+
+    @patch("evaluation.llm.complete")
+    def test_sampling_and_measured_tokens(self, complete):
+        def reply(options, prompt, system="", stats=None):
+            if stats is not None:
+                stats.update(inputTokens=42, outputTokens=3)
+            return "Seoul"
+        complete.side_effect = reply
+        data = dict(action="answer", prompt="Which city?", temperature=0.7, seed=2)
+        self.assertEqual(evaluate(data, {})["inputTokens"], 42)
+        self.assertEqual(complete.call_args.args[0], dict(temperature=0.7, seed=2))
+        for invalid in (dict(temperature=3), dict(temperature="0"), dict(temperature=True),
+                        dict(temperature=float("nan")), dict(seed=-1), dict(seed=1.5)):
+            with self.assertRaises(ValueError):
+                evaluate(dict(data, **invalid), {})
+        complete.side_effect = None
+        complete.return_value = '{"correct":true,"reason":"Same city"}'
+        evaluate(dict(action="grade", question="Q", expected="Seoul", answer="In Seoul", temperature=1), {})
+        self.assertEqual(complete.call_args.args[0]["temperature"], 0)
 
 
 class DashboardEvaluationTests(unittest.TestCase):

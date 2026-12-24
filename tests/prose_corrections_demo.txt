@@ -1,0 +1,67 @@
+Prose corrections demo
+Facts start as "key: value" lines. Several are later changed in ordinary sentences.
+
+Turn 01 — User
+Event: Riverside Book Fair
+Venue: Pier 9
+Date: 12 June 2027
+Turn 01 — Agent
+Noted. The Riverside Book Fair is at Pier 9 on 12 June 2027.
+
+Turn 02 — User
+Budget: 8,000 euros
+Coordinator: Mina Sato
+Turn 02 — Agent
+Recorded a budget of 8,000 euros, with Mina Sato coordinating.
+
+Turn 03 — User
+Opening time: 10:00
+Stall count: 40
+Turn 03 — Agent
+Doors open at 10:00 with 40 stalls.
+
+Turn 04 — User
+Actually, Pier 9 fell through because of repairs, so we are moving to Hall 4.
+Turn 04 — Agent
+Understood. Hall 4 replaces Pier 9.
+
+Turn 05 — User
+What should we tell the stallholders?
+Turn 05 — Agent
+Send the new address, the loading times and a contact number.
+
+Turn 06 — User
+Mina is on leave from May, and Tomas Reyes is taking over as coordinator.
+Turn 06 — Agent
+Tomas Reyes is now the coordinator.
+
+Turn 07 — User
+Sponsor: Alder Press
+Turn 07 — Agent
+Alder Press is recorded as the sponsor.
+
+Turn 08 — User
+The sponsor added 1,500 euros, which brings our budget to 9,500 euros.
+Turn 08 — Agent
+The budget is now 9,500 euros.
+
+Turn 09 — User
+Can you suggest a children's activity?
+Turn 09 — Agent
+A bookmark workshop needs only card, ribbon and pens.
+
+Turn 10 — User
+Good idea. Put the bookmark workshop at 2 pm.
+Turn 10 — Agent
+The bookmark workshop is set for 14:00.
+
+Turn 11 — User
+How should we handle rain?
+Turn 11 — Agent
+Hall 4 is indoors, so only the queue needs cover.
+
+Turn 12 — User
+Stall count: 36
+Turn 12 — Agent
+Updated to 36 stalls.
+End of demo conversation.

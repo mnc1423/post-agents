@@ -13,6 +13,9 @@ import llm
 DEFAULTS = ("http://127.0.0.1:1234/v1", "http://localhost:1234/v1")
 
 
+DEFAULT_CONTEXT = 4096
+
+
 def downloads():
     home = Path.home()
     cache = Path(os.getenv("HF_HOME", home / ".cache/huggingface"))
@@ -33,13 +36,13 @@ class LocalServer:
     def __init__(self):
         self.lock = threading.Lock()
         self.closing = threading.Event()
-        self.child = self.key = None
+        self.child = self.key = self.context = None
 
     def state(self):
         with self.lock:
             if self.child and self.child.poll() is not None:
                 self.child = self.key = None
-            return dict(files=list(downloads()), active=self.key,
+            return dict(files=list(downloads()), active=self.key, context=self.context if self.child else None,
                         enabled=llm.LOCAL_BASE in DEFAULTS)
 
     def _stop(self):
@@ -57,7 +60,9 @@ class LocalServer:
         with self.lock:
             self._stop()
 
-    def change(self, key):
+    def change(self, key, context=DEFAULT_CONTEXT):
+        if type(context) is not int or not 512 <= context <= 1_048_576:
+            raise ValueError("Choose a context size from 512 to 1,048,576 tokens.")
         if not self.lock.acquire(blocking=False):
             raise ValueError("Model controls are busy. Refresh and try again.")
         try:
@@ -71,7 +76,7 @@ class LocalServer:
             path = downloads().get(key)
             if not path:
                 raise ValueError("Model unavailable. Refresh the list.")
-            if self.key == key and self.child.poll() is None:
+            if self.child and (self.key, self.context) == (key, context) and self.child.poll() is None:
                 return
             home = Path.home()
             folder = home / ".local/llama-b13435"
@@ -92,7 +97,7 @@ class LocalServer:
             alias = "Qwen3.5-9B" if path.name == "Qwen3.5-9B-Q4_K_M.gguf" else path.stem
             self.child = subprocess.Popen(
                 [str(binary), "-m", str(path), "--host", "127.0.0.1", "--port", "1234",
-                 "-c", "4096", "-np", "1", "-ngl", "auto", "--alias", alias, "--reasoning", "off",
+                 "-c", str(context), "-np", "1", "-ngl", "auto", "--alias", alias, "--reasoning", "off",
                  "--cors-origins", "http://127.0.0.1:1234,http://localhost:1234"],
                 cwd=folder, env=env, start_new_session=True)
             try:
@@ -102,7 +107,7 @@ class LocalServer:
                         raise ValueError("llama-server exited. Check the dashboard terminal for details.")
                     try:
                         if alias in llm.models(dict(provider="local")):
-                            self.key = key
+                            self.key, self.context = key, context
                             return
                     except (ValueError, OSError, KeyError):
                         pass

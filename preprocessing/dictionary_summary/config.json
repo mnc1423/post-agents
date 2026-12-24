@@ -1,1 +1,1 @@
-{"enabled": false, "max_tokens": 1024, "keep_all": false}
+{"enabled": false, "max_tokens": 1024, "keep_all": false, "cite_turns": false}

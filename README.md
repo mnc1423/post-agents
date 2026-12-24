@@ -336,16 +336,27 @@ To add a trusted agent, copy a folder to a new Python identifier under agents/. 
 Run `python3 memory_dashboard.py` and open [Memory lab](http://127.0.0.1:8768).
 Choose a file under **Downloaded GGUF** and click **Load model**. **Refresh** rescans the Hugging Face hub cache and `~/models`. Loading another file stops the current dashboard-managed server first. **Unload model** or Ctrl+C in the dashboard terminal releases it. Closing a browser tab keeps it running.
 
-The launcher uses `~/.local/llama-b13435/llama-server` on port 1234 with a 4096-token context. If a separate server is already running, use **Local model** to select one of its models or stop that server before loading a file. Custom endpoints support external servers only.
+The launcher uses `~/.local/llama-b13435/llama-server` on port 1234 with the context size chosen under **Context tokens** (4,096 by default). Larger contexts need more memory. Change the size and click **Load model** again to restart with it. If a separate server is already running, use **Local model** to select one of its models or stop that server before loading a file. Custom endpoints support external servers only.
 
-Select Atlas Billing, Harbor Lights, Harbor Lights (extended), or Production migration
+Select Atlas Billing, Harbor Lights, Prose corrections, Harbor Lights (extended), or Production migration
 from the **Conversation demo** menu, or load a UTF-8 text file with
 alternating `Turn 01 — User` and `Turn 01 — Agent` headings on separate lines.
 Choose the last turn to include and enter a question. The original uses all
 pairs through that turn. The optimized version uses the selected memory settings.
 Choose **No memory** to compare against the question alone.
 The extended demos can be previewed without a model. To generate an answer from
-the full transcript, select a model server with enough context or reduce the turn cutoff.
+the full transcript, load the model with enough context or reduce the turn cutoff.
+Their full transcripts are estimated at 12,000 and 16,000 tokens, so 32,768 leaves room for both.
+A warning appears when a prompt may exceed the context size reported by the server.
+
+If the newest turn is larger than the input budget, Memory Lab keeps the start and end of
+each long message and marks the omitted middle with `[…]`. When a strategy keeps
+nothing, the page says so, because the token savings are then meaningless.
+
+Dictionary facts carry the turn that stated them, such as `Pier 9 [turn 1]`. The dictionary
+does not understand prose, so "we moved to Hall 4" does not update `Venue: Pier 9`.
+The **Prose corrections** demo tests this case. If you use `OPTIMIZER_URL`, rebuild the
+optimizer service so it accepts these settings.
 
 For **Dictionary summary** or **Summary + window**, change **Dictionary retention**
 from **Fit token budget** to **Keep all facts** to retain the latest value of
@@ -437,10 +448,16 @@ the selected transcript through the cutoff and require that cutoff for reuse.
    on the same questions. Custom sets accept up to 100 entries such as
    `[{"question":"Which city?","expected":"Seoul"}]`.
 3. **Run all questions** sends each prompt independently without reference
-   answers. Exact matches pass directly. The same model judges remaining
-   answers against the reference. Allow up to four model calls per question.
+   answers. Exact matches pass directly. The question and judge
+   model grades remaining answers against the reference at temperature 0. Allow up to four model calls per question.
    Generation and testing send original content to the local model.
    Use a model with enough input space for the full source.
+   **Runs per question** repeats each question with a different seed and
+   reports the range across runs. Raise **Answer temperature** above 0 to
+   measure variation. Each run adds up to four calls per question.
+   To use a different judge with one local server, finish the batch, load another
+   model, and click **Regrade answers**. If the server offers several models,
+   choose one under **Question and judge model** instead.
 4. Inspect individual answers, judge explanations, estimated prompt tokens
    and answer latency. Accuracy excludes errors, skipped and unfinished
    answers. Only pairs with two verdicts count toward preserved answers,
@@ -455,8 +472,10 @@ the selected transcript through the cutoff and require that cutoff for reuse.
 
 The **Evaluation results** dashboard updates after each question. Each accuracy
 bar uses that side's graded answers. Accuracy change in percentage points,
-estimated input token savings and mean answer times use only questions with
+input token savings and mean answer times use only questions with
 two grades. A negative saving means the optimized prompt was larger.
+Token counts come from the model server when it reports them for every scored
+answer, and include the short answering instructions. Otherwise they are estimates.
 Select an outcome to filter question details without changing the totals.
 **Skipped** means the selected history ends too early. **Unscored** in the
 filter covers other incomplete pairs, including request failures.

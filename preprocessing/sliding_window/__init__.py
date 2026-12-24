@@ -1,1 +1,1 @@
-from .agent import select
+from .agent import select, shorten

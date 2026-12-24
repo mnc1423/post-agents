@@ -1,1 +1,1 @@
-{"enabled": false, "max_tokens": 4096, "max_messages": 20}
+{"enabled": false, "max_tokens": 4096, "max_messages": 20, "shorten_newest": false}
