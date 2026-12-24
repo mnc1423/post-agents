@@ -70,7 +70,32 @@ nav a:hover,nav a[aria-current=page]{background:#34496b;color:white}
 .warning{color:#8e352d;font-size:14px;margin:10px 0 0}.warning:empty{display:none}
 #graphPage{padding-bottom:36px;overflow-wrap:anywhere}
 #graphPage section+section{margin-top:16px}
+#fileGraph{margin-top:16px}
+#fileGraph>summary{margin-bottom:10px}
+#graphPage .row label{min-width:0}
 #graphFiles{width:auto}
+#factDrawing{display:block;width:100%;height:clamp(440px,60vh,600px);background:#f6f8fc;border:1px solid #d8e0eb;border-radius:10px;cursor:grab;user-select:none;touch-action:pan-y}
+#factTools{margin:12px 0}
+#factDrawing text{text-anchor:middle;font:14px system-ui;fill:#19263d;stroke:#f6f8fc;stroke-width:4;paint-order:stroke}
+#factEdges{pointer-events:none}
+#factEdges path{fill:none;stroke:#637187;stroke-width:1.6}
+#factEdges .replaced path{stroke:#8493aa;stroke-dasharray:6 4}
+#factEdges .active path{stroke:#284bc7;stroke-width:2.5}
+#factEdges text{font-size:12px}
+#factNodes g{cursor:pointer;pointer-events:bounding-box}
+#factNodes circle{stroke:#284bc7;stroke-width:2}
+#factNodes [aria-pressed=true] circle{fill:#00695c;stroke:#00695c}
+#factNodes g:focus{outline:none}
+#factNodes g:focus-visible{outline:3px solid #00695c;outline-offset:3px}
+#factDrawing .dim{opacity:.24}
+#conversationQuery{width:280px}
+#showReplaced{display:inline;width:auto;vertical-align:middle}
+#conversationFacts h3{font-size:16px;margin:14px 0 4px}
+#conversationFacts ul{margin:0;padding-left:20px}
+#conversationFacts li{padding:6px 0;border-top:1px solid #e5eaf1}
+#conversationFacts .replaced{color:#637187}
+#conversationFacts p{white-space:pre-wrap;margin:4px 0}
+#conversationSkipped{margin-top:12px}
 #graphQuery{width:min(100%,320px);margin-bottom:10px}
 #graphResults h3{margin:18px 0 6px}
 #graphStatus{margin:12px 0 0}
@@ -145,6 +170,7 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 </details>
 <div class="row"><button id="build">Build memory</button><button id="cancelBuild" hidden>Stop</button><small id="plan"></small></div>
 <div id="buildStatus" role="status"></div>
+<small><a id="viewGraph" href="#graph" hidden>View in Knowledge graph</a></small>
 <details id="inspection" hidden><summary>Inspect summaries by level</summary><div id="nodes"></div></details>
 </div>
 <label for="question">Follow-up question</label><select id="preset" aria-label="Question presets"></select>
@@ -225,7 +251,35 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 </div>
 <div id="graphPage" hidden>
 <h1>Knowledge graph</h1>
-<p>Build a graph from JSON facts or use the selected local model to extract relationships from Markdown and text.</p>
+<section>
+<h2 id="conversationTitle">Conversation graph</h2>
+<p id="conversationEmpty"><a href="#compare">Open Compare</a>, choose Knowledge graph and build memory to see facts from your transcript.</p>
+<div id="conversationResult" hidden>
+<p id="conversationChanged" hidden>Compare settings have changed since this graph was built.</p>
+<div class="row">
+<label>Search facts<input id="conversationQuery" type="search" placeholder="Subject, relation, object or quote"></label>
+<label><input type="checkbox" id="showReplaced" checked> Show replaced facts</label>
+<small id="conversationCounts" role="status"></small>
+</div>
+<div id="factMap">
+<div class="row" id="factTools">
+<button id="zoomIn">Zoom in</button><button id="zoomOut">Zoom out</button><button id="fitFacts">Fit</button>
+<button id="clearSelection" hidden>Clear selection</button>
+<small>● Subject　○ Value　┄ Replaced fact</small>
+</div>
+<svg id="factDrawing" role="group" aria-label="Conversation facts from subjects to values. Drag to pan.">
+<defs><marker id="factArrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+<path d="M0 0 L10 5 L0 10 Z" fill="#53657b"/></marker></defs>
+<g id="factEdges"></g><g id="factNodes"></g>
+</svg>
+</div>
+<p id="noFacts" hidden>No matching facts.</p>
+<div id="conversationFacts"></div>
+<details id="conversationSkipped"><summary>Skipped facts</summary><ul></ul></details>
+</div>
+</section>
+<details id="fileGraph"><summary>Build a graph from files</summary>
+<p>Use JSON facts or extract relationships from Markdown and text with the selected local model. File graphs are not used as conversation memory.</p>
 <section>
 <form id="graphForm">
 <div class="row">
@@ -245,6 +299,7 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <h3>Relationships</h3><p id="graphEmpty" hidden>No supported relationships found.</p><ul id="graphEdges"></ul>
 <h3>Nodes</h3><ul id="graphNodes"></ul>
 </section>
+</details>
 </div></main>
 <script>
 const $=id=>document.getElementById(id)
@@ -313,6 +368,7 @@ const chunkSizes={graph:'3',summary:'10'}
 let chunkMode='summary'
 const estimateTokens=text=>Math.ceil(new TextEncoder().encode(text).length/4)
 const memoryCache=new Map()
+let conversationGraph,transcriptName
 let cancelled=false
 function buildOptions(question,mode=$('mode').value){
  const tree=mode!=='extract',kind=mode==='graph'?'graph':'summary'
@@ -372,6 +428,7 @@ function nodePrompt(cfg,level,input){
  ].filter(Boolean).join('\n')
 }
 function inspectBuild(result,reused){
+ if(result.graph&&result.graph!==conversationGraph)setConversationGraph(result.graph)
  const m=result.metrics
  $('inspection').querySelector('summary').textContent=result.config.mode==='graph'?'Inspect graph facts':
   'Inspect summaries by level'+(result.config.focus?' · '+result.config.focus:'')
@@ -394,6 +451,8 @@ async function buildMemory(cfg,progress,stopped,{force=false,onCall}={}){
   return {...cached,reused:true}
  }
  const start=performance.now(),nodes=[],facts=[],turns=selectedTurns(cfg),graph=cfg.mode==='graph'
+ const skipped=new Map()
+ let merged
  const recent=turns.splice(cfg.turn-cfg.recent)
  let current=turns.map((text,i)=>({text,start:i+1,end:i+1}))
  const metrics={calls:0,input:0,output:0}
@@ -417,7 +476,10 @@ async function buildMemory(cfg,progress,stopped,{force=false,onCall}={}){
     for(const {reason} of response.skipped)reasons.set(reason,(reasons.get(reason)??0)+1)
     const lines=response.facts.map(f=>f.subject+' · '+f.relation+' · '+f.object+' — “'+f.quote+'” [t'+f.turn+']')
     if(!lines.length)lines.push('No facts extracted.')
-    for(const [reason,count] of reasons)lines.push('Skipped '+count+' · '+reason)
+    for(const [reason,count] of reasons){
+     skipped.set(reason,(skipped.get(reason)??0)+count)
+     lines.push('Skipped '+count+' · '+reason)
+    }
     nodes.push({label:range,text:lines.join('\n')})
     for(const fact of response.facts)facts.push(fact)
     metrics.calls++
@@ -452,7 +514,7 @@ async function buildMemory(cfg,progress,stopped,{force=false,onCall}={}){
   if(!facts.length&&!recent.length)throw Error('No graph facts extracted. Try a smaller chunk or reserve verbatim recent turns.')
   if(stopped())throw Error('Memory generation stopped.')
   progress.textContent='Merging graph facts…'
-  const merged=await api('graph-merge',{facts})
+  merged=await api('graph-merge',{facts})
   if(stopped())throw Error('Memory generation stopped.')
   nodes.push({label:'Merged graph',text:facts.length?merged.text:'No facts to merge.'})
   if(facts.length)current=[merged]
@@ -460,6 +522,7 @@ async function buildMemory(cfg,progress,stopped,{force=false,onCall}={}){
  const text=[...current.map(n=>n.text),...recent].join('\n\n')
  metrics.seconds=Number(((performance.now()-start)/1000).toFixed(2))
  const result={text,metrics,nodes,config:cfg,reused:false}
+ if(graph)result.graph={facts:merged.facts,skipped,config:cfg,name:transcriptName}
  memoryCache.set(key,result)
  if(memoryCache.size>5)memoryCache.delete(memoryCache.keys().next().value)
  return result
@@ -587,7 +650,13 @@ function updateBatchFit(){
 }
 $('testSet').oninput=updateBatchFit
 const noMemoryKept=(text,mode=$('mode').value)=>mode!=='none'&&!text.trim()
+function syncGraphLinks(){
+ const matches=conversationGraph&&graphMode()&&buildKey('')===JSON.stringify(conversationGraph.config)
+ $('viewGraph').hidden=!matches
+ $('conversationChanged').hidden=!conversationGraph||matches
+}
 function ready(){
+ syncGraphLinks()
  updateFit()
  const disabled=busy||!preview||!$('model').value
  $('run').disabled=disabled||!preview.question
@@ -717,6 +786,8 @@ function choose(){
 }
 function load(pairs,name,questions,initialQuestion=''){
  memoryCache.clear()
+ transcriptName=name
+ setConversationGraph(null)
  tests=initialQuestion?questions:(questions||[]).map(([name,question,turn,expected])=>({name,question,turn,expected}))
  resetBatch(tests)
 
@@ -928,6 +999,285 @@ function graphItem(list,text){
  list.append(item)
  return item
 }
+const factKey=text=>text.toLowerCase().trim().replace(/\s+/g,' ')
+const drawing=$('factDrawing')
+let nodes,edges,selected,hovered,focusedNode,frame,drag
+function svgPart(parent,tag,attrs,text){
+ const el=document.createElementNS(drawing.namespaceURI,tag)
+ for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
+ if(text!==undefined)el.textContent=text
+ parent.append(el)
+ return el
+}
+// Grow each component outwards from its busiest node. Reserve space for
+// the caption and circle together, favouring short links near the centre.
+function placeComponent(root){
+ const placed=[root],slots=[]
+ root.x=root.y=0
+ // Track the remaining horizontal space at candidate positions.
+ function reserve(n){
+  for(const spot of slots){
+   if(Math.abs(spot.y-n.y)<68)spot.room=Math.min(spot.room,Math.abs(spot.x-n.x)-n.half)
+  }
+  for(let j=0;j<8;j++){
+   const angle=j*Math.PI/4+.18
+   const x=n.x+Math.round(Math.cos(angle)*(n.half+135))
+   const y=n.y+Math.round(Math.sin(angle)*108)
+   let room=Infinity
+   for(const p of placed)if(Math.abs(p.y-y)<68)room=Math.min(room,Math.abs(p.x-x)-p.half)
+   if(room>=30)slots.push({x,y,room})
+  }
+ }
+ reserve(root)
+ for(let i=0;i<placed.length;i++){
+  const parent=placed[i]
+  for(const node of parent.links){
+   if(node.x!==undefined)continue
+   let best,score=Infinity
+   for(const spot of slots){
+    const {x,y}=spot
+    const cost=(x-parent.x)**2+(y-parent.y)**2+.2*(x*x+y*y)
+    if(spot.room>=node.half&&cost<score){best=spot;score=cost}
+   }
+   if(!best)best={x:0,y:Math.max(...placed.map(p=>p.y))+90}
+   node.x=best.x
+   node.y=best.y
+   placed.push(node)
+   reserve(node)
+  }
+ }
+ return placed
+}
+function layoutFacts(){
+ const parts=[]
+ for(const root of [...nodes.values()].sort((a,b)=>b.links.size-a.links.size)){
+  if(root.x!==undefined)continue
+  const group=placeComponent(root)
+  const left=Math.min(...group.map(n=>n.x-n.half)),top=Math.min(...group.map(n=>n.y-n.pad))
+  const w=Math.max(...group.map(n=>n.x+n.half))-left+24
+  const h=Math.max(...group.map(n=>n.y+n.pad))-top
+  parts.push({group,left,top,w,h})
+ }
+ // Pack disconnected groups in rows, tallest first, to suit the drawing's shape.
+ const shape=innerWidth<600?1:2.3
+ const limit=Math.max(250*shape,...parts.map(p=>p.h*shape),Math.sqrt(parts.reduce((sum,p)=>sum+p.w*p.h,0)*shape))
+ let x=0,y=0,row=0,width=0
+ for(const p of parts.sort((a,b)=>b.h-a.h)){
+  if(x&&x+p.w>limit){y+=row;x=row=0}
+  for(const n of p.group){
+   n.x+=x-p.left+12
+   n.y+=y-p.top
+   n.el.setAttribute('transform','translate('+n.x+' '+n.y+')')
+  }
+  x+=p.w
+  width=Math.max(width,x)
+  row=Math.max(row,p.h)
+ }
+ const w=Math.max(width,480),h=Math.max(y+row,250)
+ frame=[(width-w)/2,(y+row-h)/2,w,h]
+ setView(frame)
+}
+function drawEdge(edge){
+ const {a,b,pair,fact,label}=edge
+ const index=pair.indexOf(edge),offset=index-(pair.length-1)/2
+ const el=edge.el=svgPart($('factEdges'),'g',{class:fact.superseded_by?'replaced':''})
+ let d,x,y
+ if(a===b){
+  const r=38+index*22
+  d='M '+(a.x-10)+' '+(a.y-8)+' c '+[-r,-r,r+20,-r,20,0].join(' ')
+  x=a.x;y=a.y-r*.75
+ }else{
+  const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy)
+  const bend=offset*40*(a===pair[0].a?1:-1)
+  const cx=(a.x+b.x)/2-dy/length*bend,cy=(a.y+b.y)/2+dx/length*bend
+  function end(n){
+   const scale=(n.radius+2)/Math.hypot(cx-n.x,cy-n.y)
+   return [n.x+(cx-n.x)*scale,n.y+(cy-n.y)*scale].join(' ')
+  }
+  d='M '+end(a)+' Q '+cx+' '+cy+' '+end(b)
+  x=(a.x+b.x+2*cx)/4
+  y=(a.y+b.y+2*cy)/4
+  if(Math.abs(dx)<Math.abs(dy))y+=offset*18
+  // Names sit below their circles, so move the label towards the lower node.
+  const shift=18*dy*Math.abs(dy)/length**3
+  x+=dx*shift
+  y+=dy*shift
+ }
+ svgPart(el,'path',{d,'marker-end':'url(#factArrow)'})
+ edge.caption=svgPart(el,'text',{x,y:y-3},label)
+ svgPart(el,'title',{},label)
+}
+function buildDrawing(facts){
+ nodes=new Map()
+ selected=hovered=focusedNode=drag=null
+ $('factEdges').replaceChildren()
+ $('factNodes').replaceChildren()
+ const measure=document.createElement('canvas').getContext('2d')
+ measure.font='14px system-ui'
+ function node(text){
+  const key=factKey(text)
+  if(!nodes.has(key))nodes.set(key,{key,text,links:new Set(),id:nodes.size,pad:58})
+  return nodes.get(key)
+ }
+ const pairs=new Map()
+ edges=facts.map(fact=>{
+  const a=node(fact.subject),b=node(fact.object)
+  a.subject=true
+  a.links.add(b)
+  b.links.add(a)
+  const key=[a.id,b.id].sort().join(',')
+  if(!pairs.has(key))pairs.set(key,[])
+  const edge={a,b,fact,pair:pairs.get(key),label:fact.relation.replaceAll('_',' ')}
+  edge.pair.push(edge)
+  const pad=58+(edge.pair.length-1)*17
+  a.pad=Math.max(a.pad,pad)
+  b.pad=Math.max(b.pad,pad)
+  return edge
+ })
+ for(const n of nodes.values()){
+  const chars=Array.from(n.text.trim().replace(/\s+/g,' '))
+  const label=chars.length>24?chars.slice(0,23).join('')+'…':chars.join('')
+  n.half=Math.max(30,n.pad-35,measure.measureText(label).width/2+12)
+  n.radius=n.subject?12:8
+  const el=n.el=svgPart($('factNodes'),'g',{role:'button',tabindex:0,'aria-label':n.text})
+  svgPart(el,'title',{},n.text)
+  svgPart(el,'circle',{r:n.radius,fill:n.subject?'#284bc7':'white'})
+  svgPart(el,'text',{y:32},label)
+  el.onclick=()=>selectNode(n)
+  el.onkeydown=e=>{
+   if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!e.repeat)selectNode(n)}
+  }
+  el.onmouseenter=()=>{hovered=n;highlightFacts()}
+  el.onmouseleave=()=>{hovered=null;highlightFacts()}
+  el.onfocus=()=>{focusedNode=n;highlightFacts()}
+  el.onblur=()=>{focusedNode=null;highlightFacts()}
+ }
+ layoutFacts()
+ edges.forEach(drawEdge)
+}
+function highlightFacts(){
+ const neighbours=new Set([selected])
+ const small=edges.filter(e=>e.visible).length<=15
+ for(const {a,b,el,caption,visible} of edges){
+  if(!visible)continue
+  const active=a===selected||b===selected
+  if(active){neighbours.add(a);neighbours.add(b)}
+  el.classList.toggle('active',active)
+  el.classList.toggle('dim',!!selected&&!active)
+  caption.style.display=small||active||a===hovered||b===hovered||a===focusedNode||b===focusedNode?'':'none'
+ }
+ for(const n of nodes.values()){
+  n.el.classList.toggle('dim',!!selected&&!neighbours.has(n))
+  n.el.setAttribute('aria-pressed',n===selected)
+ }
+}
+function selectNode(n){
+ selected=n===selected?null:n
+ showConversationFacts()
+}
+$('clearSelection').onclick=()=>selectNode(null)
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&selected&&!$('graphPage').hidden)selectNode(null)
+})
+function setView(box){drawing.setAttribute('viewBox',box.join(' '))}
+function zoomFacts(scale){
+ const {x,y,width,height}=drawing.viewBox.baseVal
+ setView([x+width*(1-scale)/2,y+height*(1-scale)/2,width*scale,height*scale])
+}
+$('zoomIn').onclick=()=>zoomFacts(.75)
+$('zoomOut').onclick=()=>zoomFacts(4/3)
+$('fitFacts').onclick=()=>setView(frame)
+drawing.onpointerdown=e=>{
+ if(e.button||e.target.closest('[role=button]'))return
+ drawing.setPointerCapture(e.pointerId)
+ const {x,y,width,height}=drawing.viewBox.baseVal
+ drag={x,y,width,height,startX:e.clientX,startY:e.clientY,scale:drawing.getScreenCTM().a}
+}
+drawing.onpointermove=e=>{
+ if(!drag)return
+ const {x,y,width,height,startX,startY,scale}=drag
+ const dx=e.clientX-startX,dy=e.clientY-startY
+ if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true
+ if(drag.moved)setView([x-dx/scale,y-dy/scale,width,height])
+}
+drawing.onpointerup=()=>{
+ if(drag&&!drag.moved&&selected)selectNode(null)
+ drag=null
+}
+drawing.onpointercancel=()=>{drag=null}
+function setConversationGraph(graph){
+ buildDrawing(graph?graph.facts:[])
+ conversationGraph=graph
+ syncGraphLinks()
+ $('conversationEmpty').hidden=!!graph
+ $('conversationResult').hidden=!graph
+ $('conversationQuery').value=''
+ $('showReplaced').checked=true
+ $('conversationTitle').textContent='Conversation graph'
+ $('conversationFacts').replaceChildren()
+ const panel=$('conversationSkipped'),list=panel.querySelector('ul')
+ panel.open=false
+ list.replaceChildren()
+ if(!graph)return
+ const {turn,recent,model,chunk}=graph.config
+ const end=turn-recent
+ const range=end>1?'Turns 1–'+end:end?'Turn 1':'No turns extracted'
+ const tail=recent?' · '+(recent===1?'The newest turn is':'The newest '+recent+' turns are')+' kept verbatim and excluded from the graph.':''
+ $('conversationTitle').textContent='Conversation graph · '+graph.name+' · '+range+' · '+model+
+  ' · '+chunk+(chunk===1?' turn':' turns')+' per chunk'+tail
+ panel.hidden=!graph.skipped.size
+ for(const [reason,count] of graph.skipped)graphItem(list,reason+' · '+count)
+ showConversationFacts()
+}
+function showConversationFacts(){
+ const query=$('conversationQuery').value.trim().toLowerCase()
+ const groups=new Map(),container=$('conversationFacts')
+ container.replaceChildren()
+ let count=0
+ const shown=new Set(),replaced=$('showReplaced').checked
+ for(const edge of edges){
+  const {a,b,fact,label}=edge
+  const {subject,relation,object,quote,superseded_by}=fact
+  edge.visible=(!superseded_by||replaced)&&(!query||
+   [subject,relation,label,object,quote].some(value=>value.toLowerCase().includes(query)))
+  edge.el.style.display=edge.visible?'':'none'
+  if(edge.visible){shown.add(a);shown.add(b)}
+ }
+ for(const n of nodes.values())n.el.style.display=shown.has(n)?'':'none'
+ if(!shown.has(selected))selected=null
+ if(!shown.has(hovered))hovered=null
+ if(!shown.has(focusedNode))focusedNode=null
+ $('factMap').hidden=!shown.size
+ $('noFacts').hidden=!!shown.size
+ $('clearSelection').hidden=!selected
+ highlightFacts()
+ for(const {a,b,fact,label,visible} of edges){
+  if(!visible||(selected&&selected!==a&&selected!==b))continue
+  const {subject,object,quote,turn,speaker,superseded_by}=fact
+  const key=a.key
+  if(!groups.has(key)){
+   const heading=document.createElement('h3'),list=document.createElement('ul')
+   heading.textContent=subject
+   container.append(heading,list)
+   groups.set(key,list)
+  }
+  const item=graphItem(groups.get(key),label+' → '+object)
+  if(superseded_by){
+   item.className='replaced'
+   item.textContent+=' · Replaced in turn '+superseded_by
+  }
+  const details=document.createElement('details'),summary=document.createElement('summary'),source=document.createElement('p')
+  summary.textContent='Turn '+turn+' · '+speaker
+  source.textContent=quote
+  details.append(summary,source)
+  item.append(details)
+  count++
+ }
+ $('conversationCounts').textContent=count+' of '+conversationGraph.facts.length+
+  (conversationGraph.facts.length===1?' fact':' facts')+' · '+groups.size+(groups.size===1?' subject':' subjects')+(selected?' · Selected '+selected.text:'')
+}
+$('conversationQuery').oninput=showConversationFacts
+$('showReplaced').onchange=showConversationFacts
 let knowledgeGraph
 function showGraph(){
  const {nodes,relationships,conflicts,skipped}=knowledgeGraph

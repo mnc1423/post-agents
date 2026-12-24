@@ -67,8 +67,10 @@ whether each quote supports the relationship before relying on it. Invalid prose
 snapshot and in the graph results. A nonempty extraction with no valid relationships fails, as does
 any invalid structured record. Competing owner claims are reported without discarding either claim.
 This tool builds the graph only; generation and the context optimizer do not query it yet.
-In [Memory Lab](http://127.0.0.1:8768/#graph), open **Knowledge graph**, choose source files, and
-click **Build graph**. Use **Try example** to inspect nodes, relationships, and their evidence
+In [Memory Lab](http://127.0.0.1:8768/#graph), open **Knowledge graph**, expand
+**Build a graph from files**, choose source files, and click **Build graph**.
+File graphs are separate from conversation memory. Use **Try example** to inspect
+nodes, relationships, and their evidence
 without a running model. **Find an entity** filters the graph to relationships connected to matching
 names. Try searching for `Billing` in the example to see who owns Invoice Matching.
 
@@ -450,7 +452,18 @@ and **Verbatim recent turns**, then choose **Build memory**. Each chunk costs
 one model call. Plain user `Key: value` lines are read directly without relying
 on the model, and merging facts takes no model calls. **Inspect graph facts**
 shows each chunk's extracted facts and skipped reasons, followed by the merged
-notes. Extraction can miss facts. Use **Evaluation** to check which answers
+notes. Choose **View in Knowledge graph** to browse the merged facts by
+subject or explore the interactive drawing. Select a node to see its incoming
+and outgoing facts, drag to pan, or use the zoom and fit controls. Search filters
+both views, including source quotes. Expand a turn to see the source. Replaced
+facts show the turn that replaced them. Clear **Show replaced facts** to hide
+them. The graph excludes recent turns kept verbatim.
+
+The tab shows the last graph built or reused on **Compare** or by an
+**Evaluation** batch. Changing settings leaves it visible with a note until
+a matching graph is selected. **Compare strategies** leaves the view alone.
+Loading another transcript or reloading the page clears the conversation graph.
+Extraction can miss facts. Use **Evaluation** to check which answers
 the optimized context preserves.
 
 **Evaluation** builds missing memory automatically. The page caches up to

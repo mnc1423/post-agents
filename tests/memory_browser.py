@@ -162,6 +162,8 @@ def run(page):
     page.route("**/*", respond)
     page.goto("http://localhost:8768/")
     page.get_by_role("link", name="Knowledge graph").click()
+    expect(page.locator("#graphDemo")).to_be_hidden()
+    page.get_by_text("Build a graph from files", exact=True).click()
     page.get_by_role("button", name="Try example").click()
     expect(page.locator("#graphCounts")).to_have_text("3 nodes · 2 relationships")
     expect(page.locator("#graphSkippedCount")).to_have_text("1 skipped relationship")
@@ -365,6 +367,122 @@ def run(page):
     assert not errors, errors
 
 
+def conversation_drawing(page):
+    page.route("**/*", respond)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#run")).to_be_enabled()
+
+    def build(rows):
+        page.evaluate("""rows => setConversationGraph({
+            name:'Drawing', config:{turn:5,recent:0,chunk:1,model:'test'}, skipped:new Map(),
+            facts:rows.map(([subject,relation,object,superseded_by])=>({
+                subject,relation,object,superseded_by,quote:'Evidence for '+relation,turn:1,speaker:'user'
+            }))
+        })""", rows)
+
+    rows = [["Ada", "works_at", "Blue Lab"], [" blue   LAB ", "in", "Seoul"],
+            ["Ada", "founded", "Blue Lab"], ["Ada", "lived_in", "<b>Paris</b>", 4],
+            ["Seoul", "alias", "Seoul"]]
+    build(rows)  # Fit while the tab is hidden.
+    page.click("#graphLink")
+    svg = page.locator("#factDrawing")
+    nodes = svg.locator("#factNodes g:visible")
+    edges = svg.locator("#factEdges g:visible")
+    items = page.locator("#conversationFacts li")
+    query = page.locator("#conversationQuery")
+    toggle = page.locator("#showReplaced")
+    lab = svg.get_by_role("button", name="Blue Lab", exact=True)
+    clear = page.get_by_role("button", name="Clear selection")
+
+    def positions():
+        return nodes.evaluate_all("ns => Object.fromEntries(ns.map(n=>[n.getAttribute('aria-label'),n.getAttribute('transform')]))")
+
+    expect(nodes).to_have_count(4)
+    expect(edges).to_have_count(5)
+    expect(lab).to_have_count(1)
+    expect(svg.locator("b")).to_have_count(0)
+    expect(svg.locator("#factNodes text")).to_contain_text(["<b>Paris</b>"])
+    paths = edges.locator("path").evaluate_all("ps => ps.map(p=>p.getAttribute('d'))")
+    assert len(set(paths)) == 5
+    initial = positions()
+    svg.get_by_role("button", name="<b>Paris</b>").locator("circle").click()
+    toggle.uncheck()
+    expect(clear).to_be_hidden()
+    expect(nodes).to_have_count(3)
+    expect(edges).to_have_count(4)
+    expect(items).to_have_count(4)
+    query.fill("works at")
+    expect(edges).to_have_count(1)
+    expect(items).to_have_count(1)
+    assert positions() == {key: initial[key] for key in ("Ada", "Blue Lab")}
+    query.fill("absent")
+    expect(svg).to_be_hidden()
+    expect(page.get_by_text("No matching facts.", exact=True)).to_be_visible()
+    query.fill("")
+    toggle.check()
+    assert positions() == initial
+
+    for action in ("repeat", "background", "escape", "button"):
+        lab.locator("circle").click()
+        expect(lab).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#conversationCounts")).to_contain_text("Selected Blue Lab")
+        expect(items).to_have_count(3)
+        if action == "repeat":
+            lab.locator("circle").click()
+        elif action == "background":
+            svg.click(position={"x": 5, "y": 5})
+        elif action == "escape":
+            page.keyboard.press("Escape")
+        else:
+            clear.click()
+        expect(lab).to_have_attribute("aria-pressed", "false")
+        expect(items).to_have_count(5)
+
+    lab.press("Enter")
+    expect(items).to_have_count(3)
+    query.fill("founded")
+    expect(items).to_have_count(1)
+    expect(lab).to_have_attribute("aria-pressed", "true")
+    query.fill("alias")
+    expect(clear).to_be_hidden()
+    query.fill("")
+    lab.press("Space")
+    expect(items).to_have_count(3)
+    build(rows)
+    expect(clear).to_be_hidden()
+    assert positions() == initial
+    box = svg.get_attribute("viewBox")
+    page.click("#zoomIn")
+    assert svg.get_attribute("viewBox") != box
+    page.click("#fitFacts")
+    expect(svg).to_have_attribute("viewBox", box)
+
+    # Relation labels stay clear of names, and separate groups use the full width.
+    build([["Venue", "is", "Pier 9"], ["Fair", "located_at", "Pier 9"], ["Pier 9", "replaced_by", "Hall 4"],
+           ["Fair", "budget_is", "8,000 euros"], ["Sponsor", "is", "Alder Press"], ["Mina", "on_leave_from", "May"]])
+    expect(edges.locator("text:visible")).to_have_count(6)
+    assert svg.evaluate("""svg => {
+        const boxes=id=>[...svg.querySelectorAll(id+' text')].map(text=>text.getBoundingClientRect())
+        const names=boxes('#factNodes')
+        return boxes('#factEdges').every(a=>names.every(b=>
+            Math.min(a.right,b.right)-Math.max(a.left,b.left)<=2 || Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=3))
+    }""")
+    assert svg.evaluate("svg => svg.getScreenCTM().a") >= .9
+
+    build([[f"Department {i // 5}", "runs", f"Research project number {i}"] for i in range(50)])
+    expect(nodes).to_have_count(60)
+    expect(edges.locator("text:visible")).to_have_count(0)
+    expect(nodes.locator("title")).to_contain_text(["Research project number 49"])
+    assert nodes.locator("text").evaluate_all("""labels => {
+        const boxes=labels.map(label=>label.getBoundingClientRect())
+        return boxes.length===60 && boxes.every((a,i)=>boxes.slice(i+1).every(b=>
+            a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top))
+    }""")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(svg).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 def conversation_graph_memory(page):
     page.route("**/*", respond)
     extracts, merges, pending = [], [], []
@@ -387,13 +505,21 @@ def conversation_graph_memory(page):
 
     def merge(route):
         merges.append(route.request.post_data_json)
-        route.fulfill(json=dict(facts=merges[-1]["facts"], text=merged))
+        facts = merges[-1]["facts"]
+        facts[0].update(superseded_by=facts[-1]["turn"])
+        facts[-1].update(relation="located_at", object="<b>Seoul</b>", quote="The capital is Seoul.")
+        route.fulfill(json=dict(facts=facts, text=merged))
 
     page.route("**/graph-extract", extract)
     page.route("**/graph-merge", merge)
     page.goto("http://localhost:8768/")
     expect(page.locator("#build")).to_be_hidden()
     expect(page.locator("#run")).to_be_enabled()
+    page.click("#graphLink")
+    expect(page.locator("#conversationEmpty")).to_be_visible()
+    page.click("#conversationEmpty a")
+    expect(page.locator("#comparePage")).to_be_visible()
+    expect(page.locator("#mode")).to_have_value("both")
     page.select_option("#mode", "treeDict")
     page.fill("#chunkSize", "2")
     page.fill("#nodeTokens", "1")
@@ -407,6 +533,7 @@ def conversation_graph_memory(page):
     page.uncheck("#withAssistant")
     page.fill("#question", "")
     expect(page.locator("#plan")).to_have_text("3 model calls for reusable memory")
+    expect(page.locator("#viewGraph")).to_be_hidden()
     page.click("#build")
     expect(page.locator("#build")).to_have_text("Rebuild memory")
     expected = merged + "\n\nTurn 8\nUser: City: 8"
@@ -426,8 +553,45 @@ def conversation_graph_memory(page):
     page.get_by_text("Merged graph", exact=True).click()
     expect(page.locator("#nodes pre").last).to_have_text(merged)
     expect(page.locator("#nodes b")).to_have_count(0)
+    page.get_by_role("link", name="View in Knowledge graph").click()
+    title = page.locator("#conversationTitle")
+    facts = page.locator("#conversationFacts")
+    counts = page.locator("#conversationCounts")
+    changed = page.locator("#conversationChanged")
+    expect(title).to_contain_text("Harbor Lights · Turns 1–7 · test · 3 turns per chunk")
+    expect(title).to_contain_text("kept verbatim and excluded from the graph")
+    expect(facts.locator("h3")).to_have_text(["City"])
+    expect(facts.locator("li")).to_have_count(3)
+    expect(facts).to_contain_text("located at → <b>Seoul</b>")
+    expect(facts.locator("b")).to_have_count(0)
+    expect(facts).to_contain_text("Replaced in turn 7")
+    facts.get_by_text("Turn 1 · user", exact=True).click()
+    expect(facts.get_by_text("City: 1", exact=True)).to_be_visible()
+    expect(page.locator("#conversationSkipped ul")).to_be_hidden()
+    page.click("#conversationSkipped summary")
+    expect(page.locator("#conversationSkipped ul")).to_have_text("unsupported quote · 6")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.set_viewport_size({"width": 1280, "height": 720})
+    toggle = page.get_by_role("checkbox", name="Show replaced facts")
+    expect(toggle).to_be_checked()
+    toggle.uncheck()
+    expect(counts).to_have_text("2 of 3 facts · 1 subject")
+    expect(facts).not_to_contain_text("Replaced")
+    toggle.check()
+    for query in ("CAPITAL", "Located At", "seOUL"):
+        page.fill("#conversationQuery", query)
+        expect(counts).to_have_text("1 of 3 facts · 1 subject")
+    page.fill("#conversationQuery", "city")
+    expect(counts).to_have_text("3 of 3 facts · 1 subject")
+    page.fill("#conversationQuery", "")
+    page.click("#compareLink")
     page.fill("#question", "Where?")
     expect(page.locator("#buildStatus")).to_contain_text("Reused")
+    page.click("#viewGraph")
+    expect(changed).to_be_hidden()
+    expect(counts).to_have_text("3 of 3 facts · 1 subject")
+    page.click("#compareLink")
     page.click("#run")
     expect(page.locator("#status")).to_contain_text("2 of 2 answers received")
     expect(page.locator("#optimizedText")).to_have_text(expected + "\n\nWhere?")
@@ -455,6 +619,13 @@ def conversation_graph_memory(page):
     expect(page.locator("#focused")).to_be_checked()
     expect(page.locator("#focused")).to_be_visible()
     expect(page.locator("#generationPrompt")).to_be_visible()
+    expect(page.locator("#viewGraph")).to_be_hidden()
+    page.click("#graphLink")
+    expect(changed).to_be_visible()
+    expect(changed).to_have_text("Compare settings have changed since this graph was built.")
+    expect(title).to_contain_text("3 turns per chunk")
+    expect(facts).to_contain_text("Replaced in turn 7")
+    page.click("#compareLink")
     page.select_option("#mode", "graph")
     expect(page.locator("#chunkSize")).to_have_value("4")
     page.fill("#chunkSize", "3")
@@ -466,6 +637,9 @@ def conversation_graph_memory(page):
     pending.pop().fulfill(json=dict(facts=[], skipped=[]))
     expect(page.locator("#buildStatus")).to_contain_text("Memory generation stopped.")
     assert len(extracts) == 4 and len(merges) == 1
+    page.click("#viewGraph")
+    expect(facts).to_contain_text("Replaced in turn 7")
+    page.click("#compareLink")
 
     state.update(hold=False, fail=True)
     page.click("#build")
@@ -473,6 +647,9 @@ def conversation_graph_memory(page):
     assert len(extracts) == 6 and len(merges) == 1
     expect(page.locator("#editor")).to_have_value(expected)
 
+    page.click("#viewGraph")
+    expect(facts).to_contain_text("Replaced in turn 7")
+    page.click("#compareLink")
     state["fail"] = False
     page.fill("#chunkSize", "4")
     page.click("#evalLink")
@@ -484,6 +661,31 @@ def conversation_graph_memory(page):
     assert construction["input"] > 0 and construction["output"] > 0
     assert [x["first_turn"] for x in extracts[-2:]] == [1, 5]
     assert len(extracts) == 8 and len(merges) == 2
+    page.click("#graphLink")
+    expect(title).to_contain_text("4 turns per chunk")
+    expect(facts).to_contain_text("Replaced in turn 5")
+    page.click("#compareLink")
+    page.fill("#chunkSize", "3")
+    page.click("#viewGraph")
+    expect(facts).to_contain_text("Replaced in turn 7")
+    page.click("#compareLink")
+    page.fill("#chunkSize", "5")
+    page.click("#evalLink")
+    for mode in ("both", "window", "dict"):
+        page.uncheck(f'#strategies input[value="{mode}"]')
+    page.check('#strategies input[value="graph"]')
+    page.click("#runComparison")
+    expect(page.locator("#comparisonStatus")).to_have_text("Finished")
+    assert len(merges) == 3
+    page.click("#graphLink")
+    expect(title).to_contain_text("3 turns per chunk")
+    expect(facts).to_contain_text("Replaced in turn 7")
+    page.click("#compareLink")
+    page.select_option("#dataset", "production-migration")
+    expect(page.locator("#source")).to_contain_text("Production migration")
+    page.click("#graphLink")
+    expect(page.locator("#conversationEmpty")).to_be_visible()
+    expect(facts).to_be_empty()
 
 
 def compare_strategies(page):
@@ -715,7 +917,8 @@ def load_model_context(page):
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        for check in (run, compare_strategies, conversation_graph_memory, reload_during_load, cancel_from_starting_tab,
+        for check in (run, compare_strategies, conversation_graph_memory, conversation_drawing,
+                      reload_during_load, cancel_from_starting_tab,
                       preserve_edit_during_background_load, load_model_context):
             page = browser.new_page()
             check(page)
