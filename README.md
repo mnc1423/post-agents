@@ -32,12 +32,15 @@ The JSON report uses one-based line numbers. Exit codes are 0 for no flags, 1 fo
 ## Build a knowledge graph
 
 [The graph builder](knowledge_graph.py) produces a JSON snapshot from the files you supply. It currently supports
-`product → depends_on → service` and `service → owned_by → team`. A structured input file is a JSON array:
+`product or service → depends_on → service` and `service → owned_by → team`. A dependency subject
+is a service if it appears anywhere in the build as an `owned_by` subject or a `depends_on` object.
+A structured input file is a JSON array:
 
 ```json
 [
   {"subject":"Atlas","relation":"depends_on","object":"Invoice Matching"},
-  {"subject":"Invoice Matching","relation":"owned_by","object":"Billing"}
+  {"subject":"Invoice Matching","relation":"owned_by","object":"Billing"},
+  {"subject":"Billing team","relation":"alias_of","object":"Billing"}
 ]
 ```
 
@@ -50,15 +53,41 @@ Structured imports make no model calls. Markdown and text inputs (up to 12,000 c
 sent to the selected provider for extraction; the default is the configured local model endpoint.
 Save stdout to a new file to keep the snapshot. Rebuild from the desired source files after changes.
 
-Names of the same type merge when they differ only in case or whitespace; aliases are not inferred.
-Each relationship cites a structured record number or an exact source quote. Quotes are checked for
-presence, not whether they actually prove the relationship. Review model-extracted facts before
-relying on them. Competing owner claims are reported without discarding either claim.
+Names of the same type merge across differences in case, whitespace, hyphens, and underscores.
+The graph displays the first spelling it encounters, or the canonical spelling given by an
+`alias_of` record. Declare aliases in JSON. They apply across files in any order, can chain,
+and create no nodes or edges by themselves. Cycles, self-aliases, and contradictory targets
+are errors.
+
+Each relationship cites a structured record number or an exact source quote. Prose quote matching
+ignores whitespace differences and preserves the source passage. The quote must mention both
+entity names or their declared aliases as whole names. Matching allows Korean particles attached
+to names. Relationships from an entity to itself are invalid after alias resolution. Review
+whether each quote supports the relationship before relying on it. Invalid prose relationships appear under `skipped` in the
+snapshot and in the graph results. A nonempty extraction with no valid relationships fails, as does
+any invalid structured record. Competing owner claims are reported without discarding either claim.
 This tool builds the graph only; generation and the context optimizer do not query it yet.
 In [Memory Lab](http://127.0.0.1:8768/#graph), open **Knowledge graph**, choose source files, and
 click **Build graph**. Use **Try example** to inspect nodes, relationships, and their evidence
 without a running model. **Find an entity** filters the graph to relationships connected to matching
 names. Try searching for `Billing` in the example to see who owns Invoice Matching.
+
+### Conversation graph API
+
+Memory Lab's local backend accepts paired `user` and `assistant` messages at
+`POST /graph-extract`. Send `turns`, a one-based `first_turn`, and a local `model` ID.
+Each request makes one model call and accepts up to 12,000 characters of message text.
+The response contains quote-backed `facts` with turn and speaker attribution, plus
+`skipped` records with reasons. Model relations can use up to four words and 40
+characters. Whole user-message lines in `Key: value` or `Key = value` form also
+produce facts, using the dictionary summary’s field rule. Use smaller chunks if the model runs out of context
+or truncates its reply.
+
+Send the combined `facts` to `POST /graph-merge` for deduplicated facts and compact
+text built from source quotes. Shared quotes appear once per turn, and the text
+marks superseded evidence as earlier when it supports only superseded facts.
+Later values supersede earlier ones for `is`, `scheduled_for`, and `located_at`. Both endpoints use the
+Memory Lab `X-Editor: 1` request header.
 
 ## Docker Compose
 <!-- The diagram shows the two Compose services, not the optional standalone build. -->
@@ -334,9 +363,9 @@ To add a trusted agent, copy a folder to a new Python identifier under agents/. 
 ## Conversation memory comparison
 
 Run `python3 memory_dashboard.py` and open [Memory lab](http://127.0.0.1:8768).
-Choose a file under **Downloaded GGUF** and click **Load model**. **Refresh** rescans the Hugging Face hub cache and `~/models`. Loading another file stops the current dashboard-managed server first. **Unload model** or Ctrl+C in the dashboard terminal releases it. Closing a browser tab keeps it running.
+Choose a file under **Downloaded GGUF**, set **Context size** in tokens (512 to 1,048,576, default 4,096), and click **Load model**. **Refresh** rescans the Hugging Face hub cache and `~/models` and shows the active model's context size. Loading another file or changing the active model's context size restarts the dashboard-managed server. **Cancel** stops a model that is still loading. **Unload model**, Ctrl+C, or closing the dashboard terminal releases the server. Closing a browser tab keeps it running.
 
-The launcher uses `~/.local/llama-b13435/llama-server` on port 1234 with the context size chosen under **Context tokens** (4,096 by default). Larger contexts need more memory. Change the size and click **Load model** again to restart with it. If a separate server is already running, use **Local model** to select one of its models or stop that server before loading a file. Custom endpoints support external servers only.
+Larger contexts need more memory, and a load can fail if there isn't enough. Going beyond the model's trained context can hurt quality. The launcher uses `~/.local/llama-b13435/llama-server` on port 1234. If a separate server is already running, use **Local model** to select one of its models or stop that server before loading a file. Custom endpoints support external servers only.
 
 Select Atlas Billing, Harbor Lights, Prose corrections, Harbor Lights (extended), or Production migration
 from the **Conversation demo** menu, or load a UTF-8 text file with
@@ -370,9 +399,15 @@ evaluation. Generated and edited notes remain separate versions.
 
 **Compare answers** sends the two displayed prompts sequentially to the same
 local model (default `http://127.0.0.1:1234/v1`, configurable via `LOCAL_BASE_URL`).
+Compare and Evaluation use the same answer instructions and temperature 0.
+Temperature 0 reduces variation in answers and grades without guaranteeing
+identical output. Question generation, memory building, **Generate new context**
+and graph extraction use the model server's default sampling.
 The answers never enter the history. Token counts are estimates. If the full
 prompt exceeds the model context, lower the turn cutoff. This dashboard runs
 independently of the editor and does not change its settings.
+Memory Lab reports truncated local model responses as errors, including when
+no output cap is set. Local server errors include the server's message when available.
 
 In **Optimized context**, edit the text directly or enter preservation instructions
 and click **Generate new context**. Generation sends the full selected transcript
@@ -392,9 +427,10 @@ On **Compare**, select the model and one of these strategies.
 | LLM Dictionary Summary | One JSON object extracted from all selected turns in a single call |
 | Hierarchical Summary | Prose notes for consecutive chunks, then merged notes |
 | Hierarchical Dictionary Summary | JSON dictionaries for chunks and merges |
+| Knowledge graph | Merged notes with source quotes and turn references |
 
-Set the retention level, edit **Generation prompt** if needed, and choose
-**Build memory**. The model receives the extraction instructions at every
+For the summary strategies, set the retention level, edit **Generation prompt**
+if needed, and choose **Build memory**. The model receives the extraction instructions at every
 level. Retention, dates and conflict handling are model instructions and can
 be imperfect. Invalid JSON or truncated responses stop the build. The output
 cap applies per call. **No output cap** uses the local server's defaults.
@@ -409,14 +445,22 @@ of summaries and the final level combines all remaining summaries. If the
 last merge exceeds the context window, increase the depth or shorten each
 summary. Open **Inspect summaries by level** for turn ranges and model output.
 
+For **Knowledge graph**, set **Through turn**, **Turns per chunk** (default 3)
+and **Verbatim recent turns**, then choose **Build memory**. Each chunk costs
+one model call. Plain user `Key: value` lines are read directly without relying
+on the model, and merging facts takes no model calls. **Inspect graph facts**
+shows each chunk's extracted facts and skipped reasons, followed by the merged
+notes. Extraction can miss facts. Use **Evaluation** to check which answers
+the optimized context preserves.
+
 **Evaluation** builds missing memory automatically. The page caches up to
 five completed builds by settings, model and cutoff. Switching transcripts
-or reloading clears the cache. **Question-aware** includes the question in
-the cache key and model instructions, so a batch can cost one full build per
-question. Edited notes stay fixed. Batch reports count new construction
+or reloading clears the cache. For summary strategies, **Question-aware**
+includes the question in the cache key and model instructions, so a batch can
+cost one full build per question. Edited notes stay fixed. Batch reports count new construction
 calls, time and estimated input/output tokens separately from answer time.
-An existing build costs zero new calls. The JSON report includes generation
-instructions and metrics. Review it before sharing.
+An existing build costs zero new calls. The JSON report includes the applicable build options
+and metrics. Review it before sharing.
 
 Run the optional browser test with `python3 -m tests.memory_browser` in an
 environment with Playwright and its Chromium browser installed. The test
@@ -442,14 +486,21 @@ the selected transcript through the cutoff and require that cutoff for reuse.
    Switching pages keeps the selected context version and results in memory.
    Reloading starts a new session with the default demo.
 2. Choose **Generate questions** for 1–20 new questions from the original
-   context. This replaces the current set. Review the JSON before testing.
-   A matching quote verifies that the text exists, but the model can still
-   infer an incorrect reference. Save and reload JSON to compare settings
+   context. The dashboard reports dropped items and short batches. If at least one
+   question is valid, the retained questions replace the current set. Quote matching
+   ignores whitespace differences and preserves the source passage. Review the
+   reference answers before testing. Save and reload JSON to compare settings
    on the same questions. Custom sets accept up to 100 entries such as
    `[{"question":"Which city?","expected":"Seoul"}]`.
 3. **Run all questions** sends each prompt independently without reference
-   answers. Exact matches pass directly. The question and judge
-   model grades remaining answers against the reference at temperature 0. Allow up to four model calls per question.
+   answers. Exact matches pass directly. The question and judge model grades
+   remaining answers against the reference at temperature 0. Allow up to four
+   model calls per question.
+   The first tested question starts with the original prompt and later tested
+   questions alternate which side goes first. Repeated runs of a question also
+   alternate. Skipped questions and prompt
+   preparation failures do not advance the order. Alternating balances order
+   effects, though prompt caching can still affect answer times.
    Generation and testing send original content to the local model.
    Use a model with enough input space for the full source.
    **Runs per question** repeats each question with a different seed and
@@ -464,7 +515,8 @@ the selected transcript through the cutoff and require that cutoff for reuse.
    regressions, improvements or baseline failures. A regression means the
    original passed and the optimized answer failed. Model variability can
    affect these labels. **Stop** keeps partial results after the current
-   request. **Export results** saves a JSON report locally. **Save optimized context**
+   request. **Export results** saves a JSON report locally with the temperature,
+   order policy and first side for each tested question. **Save optimized context**
    downloads the evaluated notes as JSON, with question references and batch
    metrics. Identical notes are stored once unless question-aware builds are
    enabled. The button appears only if nonempty notes were used. Treat datasets,

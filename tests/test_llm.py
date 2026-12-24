@@ -105,6 +105,77 @@ class GenerationTests(unittest.TestCase):
         connection.assert_called_once_with("127.0.0.1",12345,timeout=12)
         self.assertNotIn("Authorization",conn.request.call_args.args[-1])
 
+    @patch("http.client.HTTPConnection")
+    def test_local_http_error(self, connection):
+        reply = connection.return_value.getresponse.return_value
+        reply.status = 400
+        generic = "Model server returned HTTP 400. Check the endpoint and model."
+        for body, detail in (
+            (b'{"error":{"message":"Prompt exceeds context size"}}', "Prompt exceeds context size"),
+            (br'{"error":" model\n\u0000\t unavailable "}', "model unavailable"),
+            (b'{"error":', ""),
+            (b'{"error":{"message":[]}}', ""),
+            (b'[]', ""),
+            (b'', ""),
+            (b'{"error":"' + b'x' * 1000 + b'"}', "x" * 299 + "…"),
+        ):
+            with self.subTest(detail=detail):
+                reply.read.return_value = body
+                with self.assertRaises(ValueError) as error:
+                    llm.models(dict(provider="local"))
+                self.assertEqual(str(error.exception), generic + (f" {detail}" if detail else ""))
+                reply.read.assert_called_with(8192)
+
+    @patch("http.client.HTTPSConnection")
+    def test_remote_http_error_ignores_body(self, connection):
+        reply = connection.return_value.getresponse.return_value
+        reply.status = 400
+        reply.read.return_value = b'{"error":"echoed-secret"}'
+        with self.assertRaises(ValueError) as error:
+            llm.models(dict(provider="api", key="echoed-secret"))
+        self.assertEqual(str(error.exception),
+                         "Model server returned HTTP 400. Check the endpoint, model and credentials.")
+        reply.read.assert_not_called()
+
+    @patch("llm.request")
+    def test_editor_returns_truncated_local_reply(self, request):
+        request.return_value = {"choices": [{"finish_reason": "length", "message": {"content": "Partial"}}]}
+        options = dict(provider="local", model="test")
+        result = generate_post(dict(llm=options, prompt="Hi", review=False, chain=load()))
+        self.assertEqual(result["draft"], "Partial")
+
+    @patch("llm.request")
+    def test_local_temperature(self, request):
+        request.return_value = {"choices": [{"message": {"content": "Hi"}}]}
+        options = dict(provider="local", model="test")
+        for extra in ({}, {"temperature": None}):
+            llm.complete(dict(options, **extra), "Hi")
+            self.assertEqual(request.call_args.args[2],
+                             dict(model="test", messages=[{"role":"user","content":"Hi"}], stream=False))
+        for temperature in (0, 0.5, 2):
+            llm.complete(dict(options, temperature=temperature), "Hi")
+            self.assertEqual(request.call_args.args[2]["temperature"], temperature)
+        request.reset_mock()
+        for temperature in (False, True, float("nan"), float("inf"), -0.1, 2.1, "0"):
+            with self.subTest(temperature=temperature), self.assertRaisesRegex(ValueError, "Temperature"):
+                llm.complete(dict(options, temperature=temperature), "Hi")
+        request.assert_not_called()
+
+    @patch("llm.request")
+    def test_remote_temperature_is_ignored(self, request):
+        request.return_value = {
+            "choices": [{"message": {"content": "Hi"}}],
+            "candidates": [{"content": {"parts": [{"text": "Hi"}]}}],
+            "content": [{"type": "text", "text": "Hi"}],
+        }
+        for provider in ("api", "huggingface", "gemini", "claude"):
+            with self.subTest(provider=provider):
+                options = dict(provider=provider, model="test")
+                llm.complete(options, "Hi")
+                default = request.call_args.args[2]
+                llm.complete(dict(options, temperature=False), "Hi")
+                self.assertEqual(request.call_args.args[2], default)
+
     @patch("llm.request")
     def test_local_memory_output_limit(self, request):
         request.return_value = {"choices": [{"message": {"content": "summary"}}]}
@@ -129,25 +200,14 @@ class GenerationTests(unittest.TestCase):
         payload = request.call_args.args[2]
         self.assertEqual((payload["temperature"], payload["seed"]), (0, 1))
         self.assertEqual(stats, dict(inputTokens=21, outputTokens=2))
+        for seed in (-1, 1.5, True, "1", 2**31):
+            with self.subTest(seed=seed), self.assertRaisesRegex(ValueError, "Seed"):
+                llm.complete(dict(options, seed=seed), "Q")
         del request.return_value["usage"]
         stats = {}
         llm.complete(dict(provider="local", model="test"), "Q", stats=stats)
         self.assertNotIn("temperature", request.call_args.args[2])
         self.assertEqual(stats, {})
-
-    @patch("http.client.HTTPConnection")
-    def test_context_overflow_is_explained(self, connection):
-        reply = connection.return_value.getresponse.return_value
-        reply.status = 400
-        options = dict(provider="local", model="test", base="http://127.0.0.1:1")
-        reply.read.return_value = json.dumps(dict(error=dict(
-            type="exceed_context_size_error", n_prompt_tokens=6012, n_ctx=4096))).encode()
-        with self.assertRaisesRegex(ValueError, "6,012 tokens.*4,096-token"):
-            llm.complete(options, "Q")
-        for body in (b"oops", b'{"error":"text"}', b"[]"):
-            reply.read.return_value = body
-            with self.assertRaisesRegex(ValueError, "HTTP 400"):
-                llm.complete(options, "Q")
 
     @patch("llm.request")
     def test_context_limits(self, request):

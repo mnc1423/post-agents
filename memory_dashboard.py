@@ -7,7 +7,8 @@ from time import perf_counter
 from http.server import ThreadingHTTPServer
 
 import llm
-from local_models import DEFAULT_CONTEXT, LocalServer
+from local_models import LocalServer
+from conversation_graph import extract_turns, merge_facts
 from evaluation import evaluate
 from knowledge_graph import build_graph
 from dashboard import Handler
@@ -104,7 +105,7 @@ class MemoryHandler(Handler):
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
                 if self.path == "/load-model":
-                    launcher.change(data["key"], data.get("context", DEFAULT_CONTEXT))
+                    launcher.change(data["key"], context=data.get("context", 4096))
                     return self.respond(dict(ok=True))
                 if self.path == "/unload-model":
                     launcher.change(None)
@@ -115,11 +116,19 @@ class MemoryHandler(Handler):
                     return self.respond(evaluate(data, dict(provider="local", model=data["llm"]["model"])))
                 if self.path == "/graph":
                     return self.respond(graph(data))
+                if self.path == "/graph-extract":
+                    model = data["model"]
+                    if not isinstance(model, str) or not model.strip():
+                        raise ValueError("Select a local model to extract conversation facts.")
+                    options = dict(provider="local", model=model)
+                    return self.respond(extract_turns(data["turns"], data["first_turn"], options))
+                if self.path == "/graph-merge":
+                    return self.respond(merge_facts(data["facts"]))
                 if self.path == "/preview":
                     return self.respond(compare(data))
                 if self.path == "/answer":
                     start = perf_counter()
-                    options = dict(provider="local", model=data["model"])
+                    options = dict(provider="local", model=data["model"], reject_truncated=True)
                     if "max_tokens" in data:
                         options["max_tokens"] = data["max_tokens"]
                     stats = {}
@@ -132,16 +141,26 @@ class MemoryHandler(Handler):
     do_GET = do_POST = handle_request
 
 
-if __name__ == "__main__":
+def main():
     with ThreadingHTTPServer(("127.0.0.1", 8768), MemoryHandler) as server:
-        print("Open http://127.0.0.1:8768", flush=True)
-        def shutdown(signum, frame):
-            raise SystemExit
+        stopping = False
 
-        signal.signal(signal.SIGTERM, shutdown)
+        def shutdown(signum, frame):
+            nonlocal stopping
+            stopping = True
+
+        for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+            signum = getattr(signal, name, None)
+            if signum is not None and signal.getsignal(signum) != signal.SIG_IGN:
+                signal.signal(signum, shutdown)
+        print("Open http://127.0.0.1:8768", flush=True)
+        server.timeout = .2
         try:
-            server.serve_forever()
-        except KeyboardInterrupt:
-            pass
+            while not stopping:
+                server.handle_request()
         finally:
             launcher.close()
+
+
+if __name__ == "__main__":
+    main()

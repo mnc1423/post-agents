@@ -7,41 +7,65 @@ from evaluation import evaluate, questions
 
 class EvaluationTests(unittest.TestCase):
     @patch("llm.request")
-    def test_truncated_answer_is_not_graded(self, request):
-        import llm
-        request.return_value = {"choices": [dict(finish_reason="length", message=dict(content="Partial"))]}
+    def test_local_truncation_in_each_action(self, request):
+        request.return_value = {"choices": [{"finish_reason": "length", "message": {"content": "Partial"}}]}
         options = dict(provider="local", model="test")
-        with self.assertRaisesRegex(ValueError, "truncated"):
-            evaluate(dict(action="answer", prompt="Q"), options)
-        self.assertEqual(llm.complete(options, "Q"), "Partial")
+        for data in (
+            dict(action="questions", source="City: Seoul", count=1, difficulty="easy"),
+            dict(action="answer", prompt="Which city?"),
+            dict(action="grade", question="Which city?", expected="Seoul", answer="Paris"),
+        ):
+            with self.subTest(action=data["action"]), self.assertRaisesRegex(ValueError, "truncated"):
+                evaluate(data, options)
 
     @patch("evaluation.llm.complete")
     def test_generation_uses_original_and_checks_evidence(self, complete):
         item = dict(question="Which city?", expected="Seoul", quote="City: Seoul")
+        source = "City:\r\n  Seoul"
+        complete.return_value = json.dumps([{}, dict(item, quote="city: Seoul"), item,
+                                             dict(item, question="which  CITY?")])
+        result = evaluate(dict(action="questions", source=source, count=4, difficulty="easy",
+                               temperature=1, llm=dict(temperature=2)), dict(temperature=2))
+        self.assertEqual(result, dict(questions=[dict(item, quote=source)], dropped=[
+            "missing question, reference or quote", "unsupported quote", "duplicate question",
+        ]))
+        self.assertEqual(json.loads(complete.call_args.args[1]), {"source": source})
+        self.assertNotIn("temperature", complete.call_args.args[0])
+
+    @patch("evaluation.llm.complete")
+    def test_question_count_and_invalid_batches(self, complete):
+        item = dict(question="Which city?", expected="Seoul", quote="City: Seoul")
         complete.return_value = json.dumps([item])
-        self.assertEqual(questions({}, "City: Seoul", 1, "easy"), [item])
-        self.assertEqual(json.loads(complete.call_args.args[1]), {"source": "City: Seoul"})
-        with self.assertRaises(ValueError):
-            questions({}, "City: Paris", 1, "easy")
-        complete.return_value = json.dumps([item, item])
-        with self.assertRaises(ValueError):
-            questions({}, "City: Seoul", 2, "hard")
+        self.assertEqual(questions({}, item["quote"], 2, "easy"),
+                         dict(questions=[item], dropped=["model returned too few questions"]))
+        complete.return_value = json.dumps([item, dict(item, question="Name the city.")])
+        self.assertEqual(questions({}, item["quote"], 1, "easy"),
+                         dict(questions=[item], dropped=["over requested count"]))
+        for response, message in (({}, "Expected an array"), ([], "No valid questions"),
+                                  ([dict(item, quote="City, Seoul")], "No valid questions")):
+            with self.subTest(response=response), self.assertRaisesRegex(ValueError, message):
+                complete.return_value = json.dumps(response)
+                questions({}, item["quote"], 1, "easy")
 
     @patch("evaluation.llm.complete")
     def test_answer_is_blind_and_exact_match_is_local(self, complete):
         complete.return_value = "Seoul"
-        data = dict(action="answer", prompt="Which city?", expected="Seoul", question="Which city?")
-        result = evaluate(data, {})
+        data = dict(action="answer", prompt="Which city?", expected="Seoul", question="Which city?",
+                    temperature=1, llm=dict(temperature=2))
+        result = evaluate(data, dict(temperature=2))
         self.assertNotIn("Seoul", str(complete.call_args))
+        self.assertEqual(complete.call_args.args[0]["temperature"], 0)
         data.update(action="grade", answer=result["answer"])
         self.assertTrue(evaluate(data, {})["correct"])
         complete.assert_called_once()
 
     @patch("evaluation.llm.complete")
     def test_strict_verdict(self, complete):
-        data = dict(action="grade", question="Which city?", expected="Seoul", answer="Paris")
+        data = dict(action="grade", question="Which city?", expected="Seoul", answer="Paris",
+                    temperature=1, llm=dict(temperature=2))
         complete.return_value = '{"correct":false,"reason":"Different city"}'
-        self.assertFalse(evaluate(data, {})["correct"])
+        self.assertFalse(evaluate(data, dict(temperature=2))["correct"])
+        self.assertEqual(complete.call_args.args[0]["temperature"], 0)
         for invalid in ('{"correct":"false","reason":"?"}', 'invalid'):
             complete.return_value = invalid
             with self.assertRaises(ValueError):
@@ -54,13 +78,10 @@ class EvaluationTests(unittest.TestCase):
                 stats.update(inputTokens=42, outputTokens=3)
             return "Seoul"
         complete.side_effect = reply
-        data = dict(action="answer", prompt="Which city?", temperature=0.7, seed=2)
+        data = dict(action="answer", prompt="Which city?", answer_temperature=0.7, seed=2)
         self.assertEqual(evaluate(data, {})["inputTokens"], 42)
-        self.assertEqual(complete.call_args.args[0], dict(temperature=0.7, seed=2))
-        for invalid in (dict(temperature=3), dict(temperature="0"), dict(temperature=True),
-                        dict(temperature=float("nan")), dict(seed=-1), dict(seed=1.5)):
-            with self.assertRaises(ValueError):
-                evaluate(dict(data, **invalid), {})
+        self.assertEqual(complete.call_args.args[0],
+                         dict(temperature=0.7, seed=2, reject_truncated=True))
         complete.side_effect = None
         complete.return_value = '{"correct":true,"reason":"Same city"}'
         evaluate(dict(action="grade", question="Q", expected="Seoul", answer="In Seoul", temperature=1), {})

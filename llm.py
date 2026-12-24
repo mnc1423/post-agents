@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
 API_BASE = os.getenv("API_BASE_URL","https://api.openai.com/v1").rstrip("/")
@@ -17,6 +18,22 @@ BASES = {
 }
 KEYS = {"api": "API_KEY", "gemini": "GEMINI_API_KEY", "claude": "ANTHROPIC_API_KEY",
         "huggingface": "HF_TOKEN"}
+
+
+def local_error_detail(result):
+    try:
+        body = json.loads(result.read(8192))
+    except (ValueError, TypeError, RecursionError, OSError, http.client.HTTPException):
+        return ""
+    error = body.get("error") if isinstance(body, dict) else None
+    message = error.get("message") if isinstance(error, dict) else error
+    if not isinstance(message, str):
+        return ""
+    message = " ".join("".join(" " if unicodedata.category(char).startswith("C") else char
+                               for char in message).split())
+    return message if len(message) <= 300 else message[:299].rstrip() + "…"
+
+
 def request(options, path, payload=None):
     provider = options["provider"]
     body = json.dumps(payload).encode() if payload else None
@@ -52,28 +69,17 @@ def request(options, path, payload=None):
             conn.request("POST" if body else "GET", url.path+path, body, headers)
             result = conn.getresponse()
             if result.status != 200:
+                error = f"Model server returned HTTP {result.status}."
                 if provider == "local":
-                    check_overflow(result.read())
-                raise ValueError(f"Model server returned HTTP {result.status}. Check the endpoint, model and credentials.")
+                    detail = local_error_detail(result)
+                    raise ValueError(f"{error} Check the endpoint and model." + (f" {detail}" if detail else ""))
+                raise ValueError(f"{error} Check the endpoint, model and credentials.")
             response = result.read()
         finally:
             conn.close()
         return json.loads(response)
     except (OSError, http.client.HTTPException, json.JSONDecodeError):
         raise ValueError("Model request failed. Check the server, model and connection.") from None
-
-
-def check_overflow(body):
-    """Explain llama-server's rejection of a prompt that exceeds its context."""
-    try:
-        error = json.loads(body)["error"]
-        if error["type"] != "exceed_context_size_error":
-            return
-        needed, limit = error["n_prompt_tokens"], error["n_ctx"]
-    except (ValueError, KeyError, TypeError):
-        return
-    raise ValueError(f"The prompt needs {needed:,} tokens but the model was loaded with a "
-                     f"{limit:,}-token context. Load it with a larger context or shorten the input.")
 
 
 def context_limits(options):
@@ -122,13 +128,21 @@ def complete(options, prompt, system="", stats=None):
         messages = [{"role":"system", "content":system}] if system else []
         messages.append({"role":"user","content":prompt})
         payload = dict(model=model, messages=messages, stream=False)
+        if provider == "local" and options.get("temperature") is not None:
+            temperature = options["temperature"]
+            if type(temperature) not in (int, float) or not 0 <= temperature <= 2:
+                raise ValueError("Temperature must be a number between 0 and 2.")
+            payload["temperature"] = temperature
+        if provider == "local" and options.get("seed") is not None:
+            seed = options["seed"]
+            if type(seed) is not int or not 0 <= seed < 2**31:
+                raise ValueError("Seed must be a nonnegative whole number.")
+            payload["seed"] = seed
         if provider == "local" and options.get("max_tokens") is not None:
             limit = options["max_tokens"]
             if type(limit) is not int or limit < 1:
                 raise ValueError("Choose a positive output token limit.")
             payload["max_tokens"] = limit
-        if provider == "local":
-            payload.update({k: options[k] for k in ("temperature", "seed") if options.get(k) is not None})
         data = request(options, "/chat/completions", payload)
         choices = data["choices"]
         usage = data.get("usage")
@@ -138,10 +152,10 @@ def complete(options, prompt, system="", stats=None):
                     stats[name] = usage[key]
         if not choices:
             raise ValueError("No completion returned.")
-        if stats is not None and choices[0].get("finish_reason") == "length":
-            stats["truncated"] = True
-        if provider == "local" and "max_tokens" in options and choices[0].get("finish_reason") == "length":
-            raise ValueError("The model truncated its response. Increase the output limit or shorten the input.")
+        if (provider == "local" and (options.get("reject_truncated") or "max_tokens" in options)
+                and choices[0].get("finish_reason") == "length"):
+            raise ValueError("The model truncated its response. Shorten the input, use a larger context window, "
+                             "or increase the output limit if one is set.")
         message = choices[0]["message"]
         text = message.get("content")
     if not isinstance(text, str) or not text.strip():

@@ -27,20 +27,26 @@ def respond(route):
     if path == "preview":
         return route.fulfill(json=compare(data))
     if path == "graph":
-        return route.fulfill(json=graph(data))
+        result = graph(data)
+        result["skipped"] = [dict(source="notes.md", record=2, reason="unsupported quote")]
+        return route.fulfill(json=result)
     if path == "answer":
         calls.append(data)
         return route.fulfill(json=dict(answer='{"city":"Seoul"}', seconds=0.1))
     if path == "evaluate":
+        if data["action"] == "questions":
+            return route.fulfill(json=dict(questions=[
+                dict(question=f"Question {i}?", expected="Seoul", quote="City: 1") for i in range(4)
+            ], dropped=["unsupported quote"]))
         if data["action"] == "answer":
             return route.fulfill(json=dict(answer="Seoul", seconds=0.1))
         return route.fulfill(json=dict(correct=True, reason="Match"))
     route.abort()
 
 
-def download_context(page):
+def download_json(page, button):
     with page.expect_download() as download:
-        page.click("#saveContext")
+        page.click(button)
     return json.loads(download.value.path().read_text())
 
 
@@ -57,7 +63,7 @@ def check_repeats(page):
                 return route.fulfill(status=400, json={"error": "Judge failed."})
             return route.fulfill(json=dict(correct=not strict[0] and data["answer"] == "Seoul", reason="Test"))
         original = data["prompt"].startswith("Recent conversation:")
-        assert data["temperature"] == 0.5
+        assert data["answer_temperature"] == 0.5
         route.fulfill(json=dict(answer="Seoul" if original or data["seed"] == 1 else "Paris", seconds=1,
                                 inputTokens=200 if original else 50))
 
@@ -153,6 +159,8 @@ def run(page):
     page.get_by_role("link", name="Knowledge graph").click()
     page.get_by_role("button", name="Try example").click()
     expect(page.locator("#graphCounts")).to_have_text("3 nodes · 2 relationships")
+    expect(page.locator("#graphSkippedCount")).to_have_text("1 skipped relationship")
+    expect(page.locator("#graphSkipped")).to_have_text("notes.md, record 2: unsupported quote")
     expect(page.locator("#graphEdges")).to_contain_text("Atlas → depends on → Invoice Matching")
     page.locator("#graphEdges summary").first.click()
     expect(page.get_by_text("example.json, record 1")).to_be_visible()
@@ -208,14 +216,36 @@ def run(page):
     expect(page.locator("#nodes details")).to_have_count(7)
     page.fill("#question", "Where?")
     expect(page.locator("#buildStatus")).to_contain_text("Reused")
+    compared = []
+
+    def compare_answers(route):
+        compared.append(route.request.post_data_json)
+        if len(compared) == 1:
+            return route.fulfill(status=400, json=dict(error="Original failed"))
+        return route.fulfill(json=dict(answer="Seoul", seconds=0.1))
+
+    page.route("**/evaluate", compare_answers)
+    page.click("#run")
+    expect(page.locator("#status")).to_contain_text("1 of 2 answers received")
+    expect(page.locator("#originalAnswer")).to_have_text("Original failed")
+    expect(page.locator("#optimizedAnswer")).to_contain_text("0.1 s")
+    assert len(calls) == 7
+    assert compared == [dict(action="answer", llm=dict(provider="local", model="test"),
+                             prompt=page.locator(f"#{side}Text").text_content())
+                        for side in ("original", "optimized")]
+    page.unroute("**/evaluate", compare_answers)
     page.click("#evalLink")
-    page.click("#datasetPanel summary")
+    page.click("#newTests")
+    expect(page.locator("#batchStatus")).to_have_text(
+        "4 of 5 questions kept. 1 dropped: unsupported quote. Review the references before testing.")
+    generated = json.loads(page.input_value("#testSet"))
+    assert len(generated) == 4 and all(item["turn"] == int(page.input_value("#turn")) for item in generated)
     page.fill("#testSet", json.dumps([dict(question=q, expected="Seoul") for q in ("Where?", "Which city?")]))
     page.click("#all")
     expect(page.locator("#batchStatus")).to_contain_text("Finished")
     expect(page.locator("#batchScore")).to_contain_text("2 reuses")
     assert len(calls) == 7
-    saved = download_context(page)
+    saved = download_json(page, "#saveContext")
     entry, = saved["contexts"]
     assert entry["text"] == page.input_value("#editor").rstrip()
     assert len(entry["questions"]) == 2 and not saved["questionAware"]
@@ -226,7 +256,7 @@ def run(page):
     page.click("#evalLink")
     page.click("#all")
     expect(page.locator("#batchScore")).to_contain_text("2 calls")
-    saved = download_context(page)
+    saved = download_json(page, "#saveContext")
     assert saved["questionAware"] and len(saved["contexts"]) == 2
     assert all(len(item["questions"]) == 1 for item in saved["contexts"])
     assert len(calls) == 9 and calls[-1]["max_tokens"] is None
@@ -246,8 +276,9 @@ def run(page):
     page.select_option("#mode", "none")
     page.click("#evalLink")
     questions = [dict(question=q, expected="Seoul") for q in ("A", "B", "C", "D", "E")]
-    questions.append(dict(question="Later", expected="Seoul", turn=9))
+    questions.insert(1, dict(question="Later", expected="Seoul", turn=9))
     page.fill("#testSet", json.dumps(questions))
+    answers = []
 
     def mixed(route):
         data = route.request.post_data_json
@@ -255,6 +286,7 @@ def run(page):
             return route.fulfill(json=dict(correct=data["answer"] == "Seoul", reason="Test"))
         prompt = data["prompt"]
         original = prompt.startswith("Recent conversation:")
+        answers.append((prompt[-1], "original" if original else "optimized"))
         if not original and prompt == "E":
             return route.fulfill(status=400, json={"error": "Test failure"})
         right = prompt[-1] in ("AB" if original else "AC")
@@ -270,6 +302,13 @@ def run(page):
     expect(page.locator("#accuracyDelta")).to_have_text("0.0 pp")
     expect(page.locator("#timeMeans")).to_have_text("2.00 → 1.00 s")
     expect(page.locator("#pairCount")).to_have_text("4 scored pairs")
+    first = ["original", "optimized", "original", "optimized", "original"]
+    assert answers == [(q, side) for q, lead in zip("ABCDE", first)
+                       for side in (lead, "optimized" if lead == "original" else "original")]
+    report = download_json(page, "#saveReport")
+    assert report["settings"] == dict(temperature=0, order="alternating")
+    assert [row.get("first") for row in report["rows"]] == [first[0], None, *first[1:]]
+    assert "first" not in report["rows"][1]
     assert float(page.inner_text("#tokenDelta").strip("%")) > 0
     for name in ("Preserved", "Regression", "Improvement", "Baseline failure", "Skipped", "Unscored"):
         page.click(f'#outcomeFilters [data-group="{name}"]')
@@ -277,14 +316,276 @@ def run(page):
         expect(page.locator("#batchRows details:visible summary")).to_contain_text(name)
     page.click('#outcomeFilters [data-group="All"]')
     expect(page.locator("#batchRows details:visible")).to_have_count(6)
+    page.click("#compareLink")
+    page.select_option("#mode", "dict")
+    page.fill("#editor", "Saved notes.")
+    page.click("#evalLink")
+    page.fill("#testSet", json.dumps([dict(question=q, expected="Seoul") for q in ("X", "Y", "Z")]))
+    pending = []
+    actions = []
+
+    def partial(route):
+        data = route.request.post_data_json
+        actions.append(data["action"])
+        if data.get("prompt", "").endswith("Y"):
+            pending.append(route)
+        else:
+            respond(route)
+
+    page.route("**/evaluate", partial)
+    with page.expect_request(lambda req: req.url.endswith("/evaluate") and
+                             req.post_data_json.get("prompt", "").endswith("Y")):
+        page.click("#all")
+    page.click("#stop")
+    route, = pending
+    assert route.request.post_data_json["prompt"] == "Saved notes.\n\nY"
+    route.fulfill(json=dict(answer="Seoul", seconds=1))
+    expect(page.locator("#batchStatus")).to_have_text("Stopped · 2 of 3 questions processed")
+    assert actions == ["answer", "grade", "answer", "grade", "answer"]
+    report = download_json(page, "#saveReport")
+    row = report["rows"][1]
+    assert report["stopped"] and row["first"] == "optimized" and row["outcome"] == "Unscored"
+    assert "original" not in row and row["optimized"]["answer"] == "Seoul"
+    assert "correct" not in row["optimized"]
+    saved = download_json(page, "#saveContext")
+    entry, = saved["contexts"]
+    assert saved["stopped"] and entry["text"] == "Saved notes."
+    assert entry["questions"] == [dict(number=1, question="X"), dict(number=2, question="Y")]
+    page.click("#compareLink")
+    page.select_option("#mode", "none")
+    page.click("#evalLink")
     check_repeats(page)
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
 
 
+def conversation_graph_memory(page):
+    page.route("**/*", respond)
+    extracts, merges, pending = [], [], []
+    state = {"hold": False, "fail": False}
+    merged = "Merged evidence <b>as text</b>"
+
+    def extract(route):
+        data = route.request.post_data_json
+        extracts.append(data)
+        if state["hold"]:
+            pending.append(route)
+            return
+        if state["fail"] and data["first_turn"] == 4:
+            return route.fulfill(status=400, json=dict(error="Extraction failed."))
+        quote = data["turns"][0]["user"]
+        route.fulfill(json=dict(
+            facts=[dict(subject="City", relation="is", object=quote.split()[-1], quote=quote,
+                        turn=data["first_turn"], speaker="user")],
+            skipped=[dict(reason="unsupported quote")] * 2))
+
+    def merge(route):
+        merges.append(route.request.post_data_json)
+        route.fulfill(json=dict(facts=merges[-1]["facts"], text=merged))
+
+    page.route("**/graph-extract", extract)
+    page.route("**/graph-merge", merge)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#build")).to_be_hidden()
+    expect(page.locator("#run")).to_be_enabled()
+    page.select_option("#mode", "treeDict")
+    page.fill("#chunkSize", "2")
+    page.fill("#nodeTokens", "1")
+    page.check("#focused")
+    page.select_option("#mode", "graph")
+    expect(page.locator("#chunkSize")).to_have_value("3")
+    for field in ("retention", "limit", "detail", "nodeTokens", "uncapped", "levels",
+                  "fanout", "past", "exact", "focused", "generationPrompt"):
+        expect(page.locator(f"#{field}")).to_be_hidden()
+    page.fill("#tailCount", "1")
+    page.uncheck("#withAssistant")
+    page.fill("#question", "")
+    expect(page.locator("#plan")).to_have_text("3 model calls for reusable memory")
+    page.click("#build")
+    expect(page.locator("#build")).to_have_text("Rebuild memory")
+    expected = merged + "\n\nTurn 8\nUser: City: 8"
+    expect(page.locator("#editor")).to_have_value(expected)
+    assert extracts == [
+        dict(first_turn=first, model="test", turns=[dict(user=f"City: {i}", assistant="")
+                                                   for i in range(first, min(first + 3, 8))])
+        for first in (1, 4, 7)
+    ]
+    assert len(merges) == 1 and [f["turn"] for f in merges[0]["facts"]] == [1, 4, 7]
+    expect(page.locator("#buildStatus")).to_contain_text("3 calls")
+    page.locator("#inspection > summary").click()
+    expect(page.locator("#nodes details")).to_have_count(4)
+    page.get_by_text("Turns 4–6", exact=True).click()
+    expect(page.locator("#nodes pre").nth(1)).to_have_text(
+        "City · is · 4 — “City: 4” [t4]\nSkipped 2 · unsupported quote")
+    page.get_by_text("Merged graph", exact=True).click()
+    expect(page.locator("#nodes pre").last).to_have_text(merged)
+    expect(page.locator("#nodes b")).to_have_count(0)
+    page.fill("#question", "Where?")
+    expect(page.locator("#buildStatus")).to_contain_text("Reused")
+    page.click("#run")
+    expect(page.locator("#status")).to_contain_text("2 of 2 answers received")
+    expect(page.locator("#optimizedText")).to_have_text(expected + "\n\nWhere?")
+
+    page.click("#evalLink")
+    expect(page.locator("#contextName")).to_contain_text("Knowledge graph · 3 turns per chunk")
+    expect(page.locator("#contextName")).not_to_contain_text("question-aware")
+    page.click("#datasetPanel summary")
+    page.fill("#testSet", json.dumps([dict(question=q, expected="Seoul") for q in ("A", "B")]))
+    page.click("#all")
+    expect(page.locator("#batchStatus")).to_contain_text("Finished")
+    report = download_json(page, "#saveReport")
+    assert report["memory"] == dict(mode="graph", model="test", turn=8, recent=1, assistant=False, chunk=3)
+    assert report["construction"] == dict(calls=0, seconds=0, input=0, output=0, reuses=2)
+    saved = download_json(page, "#saveContext")
+    assert not saved["questionAware"] and saved["contexts"][0]["text"] == expected
+    assert len(saved["contexts"][0]["questions"]) == 2
+    assert len(extracts) == 3 and len(merges) == 1
+
+    page.click("#compareLink")
+    page.fill("#chunkSize", "4")
+    page.select_option("#mode", "treeDict")
+    expect(page.locator("#chunkSize")).to_have_value("2")
+    expect(page.locator("#nodeTokens")).to_have_value("1")
+    expect(page.locator("#focused")).to_be_checked()
+    expect(page.locator("#focused")).to_be_visible()
+    expect(page.locator("#generationPrompt")).to_be_visible()
+    page.select_option("#mode", "graph")
+    expect(page.locator("#chunkSize")).to_have_value("4")
+    page.fill("#chunkSize", "3")
+    state["hold"] = True
+    with page.expect_request("**/graph-extract"):
+        page.click("#build")
+    expect(page.locator("#buildStatus")).to_contain_text("Turns 1–3")
+    page.click("#cancelBuild")
+    pending.pop().fulfill(json=dict(facts=[], skipped=[]))
+    expect(page.locator("#buildStatus")).to_contain_text("Memory generation stopped.")
+    assert len(extracts) == 4 and len(merges) == 1
+
+    state.update(hold=False, fail=True)
+    page.click("#build")
+    expect(page.locator("#buildStatus")).to_contain_text("Turns 4–6: Extraction failed.")
+    assert len(extracts) == 6 and len(merges) == 1
+    expect(page.locator("#editor")).to_have_value(expected)
+
+    state["fail"] = False
+    page.fill("#chunkSize", "4")
+    page.click("#evalLink")
+    page.click("#all")
+    expect(page.locator("#batchStatus")).to_contain_text("Finished")
+    report = download_json(page, "#saveReport")
+    construction = report["construction"]
+    assert construction["calls"] == 2 and construction["reuses"] == 1
+    assert construction["input"] > 0 and construction["output"] > 0
+    assert [x["first_turn"] for x in extracts[-2:]] == [1, 5]
+    assert len(extracts) == 8 and len(merges) == 2
+
+
+def model_routes(page, state):
+    page.route("**/*", respond)
+    page.route("**/downloads", lambda route: route.fulfill(json=state))
+    page.route("**/models", lambda route: route.fulfill(
+        json=[state["active"]] if state["active"] else []))
+
+
+def reload_during_load(page):
+    state = dict(files=["test"], enabled=True, active=None, loading="test", context=None)
+    model_routes(page, state)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#serverStatus")).to_have_text("Loading test…")
+    page.reload()
+    expect(page.locator("#cancelModel")).to_be_enabled()
+    expect(page.locator("#loadModel")).to_be_disabled()
+    expect(page.get_by_label("Context size")).to_be_disabled()
+    state.update(active="test", loading=None, context=8192)
+    expect(page.locator("#model")).to_have_value("test")
+    expect(page.locator("#build")).to_be_enabled()
+
+
+def cancel_from_starting_tab(page):
+    state = dict(files=["old", "test"], enabled=True, active="old", loading=None, context=4096)
+    model_routes(page, state)
+    pending = []
+
+    def unload(route):
+        assert state["loading"] == "test"
+        state.update(active=None, loading=None)
+        pending.pop().fulfill(status=400, json=dict(error="Model startup was cancelled."))
+        route.fulfill(json=dict(ok=True))
+
+    page.route("**/load-model", pending.append)
+    page.route("**/unload-model", unload)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#model")).to_have_value("old")
+    page.select_option("#diskModel", "test")
+    with page.expect_request("**/load-model"):
+        page.click("#loadModel")
+    page.click("#cancelModel")
+    expect(page.locator("#serverStatus")).to_have_text("Cancelling…")
+    state.update(active=None, loading="test", context=None)
+    expect(page.locator("#cancelModel")).to_be_hidden()
+    expect(page.locator("#model")).to_have_value("")
+    expect(page.locator("#model option")).to_have_text("No model running")
+    expect(page.locator("#loadModel")).to_be_enabled()
+
+
+def preserve_edit_during_background_load(page):
+    state = dict(files=["old", "test"], enabled=True, active="old", loading=None, context=4096)
+    model_routes(page, state)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#run")).to_be_enabled()
+    field = page.get_by_label("Context size")
+    field.fill("16384")
+    state.update(active=None, loading="test", context=None)
+    page.click("#refresh")
+    expect(page.locator("#serverStatus")).to_have_text("Loading test…")
+    page.fill("#editor", "Keep this edited context.")
+    version = page.input_value("#variant")
+    state.update(active="test", loading=None, context=8192)
+    expect(page.locator("#model")).to_have_value("test")
+    expect(page.locator("#editor")).to_have_value("Keep this edited context.")
+    expect(page.locator("#variant")).to_have_value(version)
+    expect(page.locator("#variant option:checked")).to_contain_text("Edit")
+    expect(field).to_have_value("16384")
+    page.click("#refresh")
+    expect(field).to_have_value("8192")
+
+
+def load_model_context(page):
+    state = dict(files=["test"], enabled=True, active="test", loading=None, context=2048)
+    model_routes(page, state)
+
+    def load(route):
+        state["context"] = route.request.post_data_json["context"]
+        route.fulfill(json=dict(ok=True))
+
+    page.route("**/load-model", load)
+    sent = []
+    page.on("request", lambda request: sent.append(request.post_data_json)
+            if request.url.endswith("/load-model") else None)
+    page.goto("http://localhost:8768/")
+    field = page.get_by_label("Context size")
+    status = page.locator("#serverStatus")
+    expect(field).to_have_value("2048")
+    for value in ("", "511", "512.5", "1048577"):
+        field.fill(value)
+        page.click("#loadModel")
+        expect(status).to_contain_text("Context size must be an integer")
+        assert not sent, sent
+    field.fill("8192")
+    with page.expect_request("**/load-model") as request:
+        page.click("#loadModel")
+    assert request.value.post_data_json == dict(key="test", context=8192)
+    expect(status).to_have_text("Ready · 8,192 token context")
+    assert sent == [dict(key="test", context=8192)]
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        run(browser.new_page())
+        for check in (run, conversation_graph_memory, reload_during_load, cancel_from_starting_tab,
+                      preserve_edit_during_background_load, load_model_context):
+            page = browser.new_page()
+            check(page)
+            page.close()
         browser.close()
