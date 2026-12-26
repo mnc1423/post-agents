@@ -115,10 +115,21 @@ nav a:hover,nav a[aria-current=page]{background:#34496b;color:white}
 #plot svg{display:block;width:100%;font:12px system-ui;fill:currentColor}
 #plot .pointLabel{paint-order:stroke;stroke:white;stroke-width:3px}
 #plotTip{position:absolute;background:#19263d;color:white;padding:6px 10px;border-radius:6px;pointer-events:none;font-size:13px}
+#strategyPage section{margin:16px 0;overflow-wrap:anywhere}
+#strategyPage input:not([type=number]),#planText{width:100%}
+#strategyPage pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+#strategyPage label,#strategyPage input,#strategyPage select{min-width:0;max-width:100%}
+#strategyPage table{width:100%;text-align:left}
+#strategyPage td,#strategyPage th{padding:7px}
+#planStrip{display:flex;margin-bottom:10px}
+#planStrip button{padding:9px 0;min-width:0;overflow:hidden;white-space:nowrap;color:white;border-radius:4px}
+#suggestPlan,#buildPlan{background:#284bc7;color:white;margin:12px 0}
+#strategyPage [hidden]{display:none}
 </style>
 <header><nav><strong>POST AGENTS &nbsp; / &nbsp; <span>Memory lab</span></strong>
 <a id="compareLink" href="#compare">Compare</a>
 <a id="evalLink" href="#evaluate">Evaluation</a>
+<a href="#strategy" id="strategyLink">Strategy</a>
 <a id="graphLink" href="#graph">Knowledge graph</a>
 Local model<select aria-label="Local model" id="model"></select><button id="refresh">Refresh</button></nav>
 <nav aria-label="Model server">
@@ -137,7 +148,9 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 </select><button id="demo">Reload demo</button><button id="upload">Open transcript</button><input hidden style="display:none" type="file" id="file" accept=".txt"></div>
 <div class="row controls">
 <label>Through turn<input id="turn" type="number" min="1"></label>
-<label>Memory strategy<select id="mode"><option value="both">Summary + window</option><option value="window">Sliding window</option><option value="dict">Dictionary summary</option><option value="extract">LLM Dictionary Summary</option><option value="tree">Hierarchical Summary</option><option value="treeDict">Hierarchical Dictionary Summary</option><option value="graph">Knowledge graph</option><option value="none">No memory</option></select></label>
+<label>Memory strategy<select id="mode"><option value="both">Summary + window</option><option value="window">Sliding window</option><option value="reduce">Reduced original</option><option value="dict">Dictionary summary</option><option value="extract">LLM Dictionary Summary</option><option value="tree">Hierarchical Summary</option><option value="treeDict">Hierarchical Dictionary Summary</option><option value="graph">Knowledge graph</option><option value="none">No memory</option></select></label>
+<label hidden>Compression<select id="level" disabled><option value="auto">Auto</option><option value="low" selected>Low</option><option value="medium">Medium</option><option value="high">High</option><option value="custom">Custom</option></select></label>
+<label hidden>Keep original (%)<input id="keep" type="number" min="1" max="100" value="80" disabled></label>
 <label>Input budget<input id="budget" type="number" min="1" value="1024"></label>
 <label>Recent turns<input id="recent" type="number" min="1" max="500" value="4"></label>
 <label>Dictionary retention<select id="retention"><option value="budget">Fit token budget</option><option value="all">Keep all facts</option></select></label>
@@ -150,8 +163,13 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <label>Information retention<select id="detail"><option>Minimal</option><option>Balanced</option><option selected>Detailed</option><option>Maximum</option></select></label>
 <label>Tokens per summary<input id="nodeTokens" type="number" min="1" value="512" required></label>
 <label><input type="checkbox" id="uncapped"> No output cap</label>
+<label hidden>Compression<select id="graphLevel"><option value="all">All facts</option><option value="auto">Auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="custom">Custom</option></select></label>
+<label hidden>Token limit<input id="graphLimit" type="number" min="1" value="1024"></label>
+<label hidden><input type="checkbox" id="graphQuotes" checked> Include quotes</label>
+<label hidden>Recent turns<input type="number" id="graphRecent" min="0" max="50" value="2"></label>
 <label>Verbatim recent turns<input type="number" id="tailCount" min="0" max="500" value="0" required></label>
 </div>
+<small id="graphHint" hidden>Auto, Medium, High and Custom use the question. Only Auto can recover a missed fact by finding it in the original text.</small>
 <div class="row" id="treeOptions">
 <label>Turns per chunk<input type="number" id="chunkSize" min="1" max="500" value="10" required></label>
 <label>Max levels<input type="number" id="levels" min="1" max="10" value="3" required></label>
@@ -239,13 +257,16 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <p>One run per question with the full transcript and each selected strategy. Uses automatic memory and builder settings from Compare. Edited notes stay separate.</p>
 <div id="strategies" class="row"></div>
 <div class="row controls"><label>Input budgets<input id="budgets" value="512, 1024, 2048"></label>
+<label>Keep rates (%)<input id="keepRates" value="auto, 80, 60, 40"></label>
+<label>Allowed accuracy drop (points)<input type="number" id="margin" min="0.1" max="50" step="0.1" value="3" required></label>
 <strong id="cost" role="status"></strong></div>
 <div class="row"><button id="runComparison" disabled>Run comparison</button>
 <button id="stopComparison" hidden>Stop</button><button id="exportComparison" hidden>Export comparison (JSON)</button>
 <small id="comparisonStatus" role="status"></small></div>
 <p id="coverage"></p>
 <div id="plot"><div id="plotTip" role="tooltip" hidden></div></div>
-<div id="comparisonTable" hidden><table><thead><tr><th>#</th><th>Strategy</th><th>Budget</th><th>Accuracy</th><th>Mean tokens</th><th>Mean answer time</th><th>Memory build calls</th><th>Status</th></tr></thead>
+<p id="keepVerdict" hidden></p>
+<div id="comparisonTable" hidden><table><thead><tr><th>#</th><th>Strategy</th><th>Budget / kept</th><th>Accuracy</th><th>vs full</th><th>Mean tokens</th><th>Mean answer time</th><th>Memory build calls</th><th>Status</th></tr></thead>
 <tbody id="setupRows"></tbody></table></div>
 </section>
 </div>
@@ -300,7 +321,37 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <h3>Nodes</h3><ul id="graphNodes"></ul>
 </section>
 </details>
-</div></main>
+</div><div id="strategyPage" hidden>
+<h1>Strategy</h1>
+<section>
+<div class="row">
+<label>Source<select id="planSource"><option value="chat">Conversation from Compare</option><option value="doc">Paste or open text</option></select></label>
+<small id="planName"></small>
+<label>Token budget<input id="planBudget" type="number" min="1" value="4000"></label>
+<label>Planner<select id="planner"><option value="">Rules, no model</option><option value="local">Local model</option><option value="claude">API · Anthropic Claude</option><option value="gemini">API · Google Gemini</option><option value="api">API · OpenAI compatible</option></select></label>
+</div>
+<div id="planDoc" hidden><label>Open text<input type="file" id="planFile" accept=".txt,.md"></label>
+<textarea rows="7" id="planText" aria-label="Document"></textarea></div>
+<div id="planCloud" hidden><div class="row"><label>Model<input id="planModel"></label>
+<label>API key<input type="password" autocomplete="off" id="planKey" placeholder="Optional with server key"></label></div>
+<p id="planNotice"></p></div>
+<button id="suggestPlan">Suggest strategy</button>
+<span id="planStatus" role="status"></span>
+</section>
+<section id="planResult" hidden>
+<div id="planStrip"></div>
+<div id="planLegend" class="row"></div>
+<div style="overflow:auto"><table><thead><tr><th>Part</th><th id="planRange">Turns</th><th>Title</th><th>Tokens</th><th>Stored in</th><th>Why</th></tr></thead><tbody id="planRows"></tbody></table></div>
+<pre id="planOriginal"></pre>
+<div class="row"><label>Split before block<select id="planBoundary"></select></label><button id="planSplit">Split here</button><button id="planMerge">Merge with next</button></div>
+<div class="row controls"><button id="buildPlan">Build layers</button><button id="exportPlan">Export strategy (JSON)</button><strong id="planStale" role="status"></strong></div>
+<div id="planBuilt" hidden>
+<h2>What is stored where</h2><p id="planWarnings"></p>
+<div class="grid" id="planLayers"></div>
+<h2 id="planTotal"></h2><pre id="planContext"></pre>
+<label>Question<input id="planQuery"></label><button id="planSearch">Test archive search</button><pre id="planHits"></pre>
+</div></section></div>
+</main>
 <script>
 const $=id=>document.getElementById(id)
 const atlasTests=[
@@ -356,7 +407,7 @@ $('optimizedAnswer').insertAdjacentHTML('afterend',`
  <select id="variant" aria-label="Context version"></select></div>
  <label for="editor">Edit context</label>
  <textarea id="editor" rows="9" disabled placeholder="No history selected. Enter context here."></textarea>
- <small>The question is appended automatically. Changing the question, transcript or memory settings resets versions.</small>
+ <small>The question is appended automatically. Changes to the transcript or memory settings reset versions. Edited graph notes stay fixed across questions.</small>
 </div>`)
 $('optimizedText').parentElement.open=false
 let versions=[]
@@ -370,10 +421,28 @@ const estimateTokens=text=>Math.ceil(new TextEncoder().encode(text).length/4)
 const memoryCache=new Map()
 let conversationGraph,transcriptName
 let cancelled=false
-function buildOptions(question,mode=$('mode').value){
+const graphLevel=()=>graphMode()&&$('graphLevel').value!=='all'?$('graphLevel').value:''
+const graphAware=()=>!!graphLevel()&&graphLevel()!=='low'
+function compression(level=graphLevel()){
+ if(!level)return null
+ return level==='custom'?{level,limit:Number($('graphLimit').value),quotes:$('graphQuotes').checked,
+  recent:$('graphRecent').value===''?-1:Number($('graphRecent').value)}:{level}
+}
+async function selectGraph(result,question,options=compression()){
+ if(!result.graph)return result
+ if(!options){
+  if(!result.text)throw Error('No graph facts extracted. Try a smaller chunk or reserve verbatim recent turns.')
+  return result
+ }
+ const {turn,assistant}=result.config
+ const history=historyPairs.slice(0,turn).map(t=>({user:t.user,assistant:assistant?t.assistant:''}))
+ const data=await api('graph-context',{history,facts:result.graph.facts,question,...options})
+ return {...result,text:data.context}
+}
+function buildOptions(question,mode=$('mode').value,compress=!!graphLevel()){
  const tree=mode!=='extract',kind=mode==='graph'?'graph':'summary'
  const base={mode,model:$('model').value,turn:Number($('turn').value),
-  recent:Number($('tailCount').value),assistant:$('withAssistant').checked,
+  recent:mode==='graph'&&compress?0:Number($('tailCount').value),assistant:$('withAssistant').checked,
   chunk:tree?Number(kind===chunkMode?$('chunkSize').value:chunkSizes[kind]):500}
  if(mode==='graph')return base
  return {...base,detail:$('detail').value,limit:$('uncapped').checked?null:Number($('nodeTokens').value),
@@ -511,13 +580,12 @@ async function buildMemory(cfg,progress,stopped,{force=false,onCall}={}){
   if(current.length===1)break
  }
  if(graph){
-  if(!facts.length&&!recent.length)throw Error('No graph facts extracted. Try a smaller chunk or reserve verbatim recent turns.')
   if(stopped())throw Error('Memory generation stopped.')
   progress.textContent='Merging graph facts…'
   merged=await api('graph-merge',{facts})
   if(stopped())throw Error('Memory generation stopped.')
   nodes.push({label:'Merged graph',text:facts.length?merged.text:'No facts to merge.'})
-  if(facts.length)current=[merged]
+  current=facts.length?[merged]:[]
  }
  const text=[...current.map(n=>n.text),...recent].join('\n\n')
  metrics.seconds=Number(((performance.now()-start)/1000).toFixed(2))
@@ -539,11 +607,11 @@ function showMemory(question,result){
  preview=showOriginal(question,result.config.turn)
  $('optimizedText').parentElement.open=true
  versions=[];$('variant').replaceChildren()
- addVersion('Built memory',result.text)
+ addVersion(graphLevel()?'Knowledge graph · '+$('graphLevel').selectedOptions[0].text:'Built memory',result.text)
  $('status').textContent=question?'Memory ready for comparison.':'Memory built. Enter a question to compare answers.'
  $('build').textContent='Rebuild memory'
 }
-function prepareBuilder(question){
+async function prepareBuilder(question,ticket){
  $('build').textContent='Build memory'
  $('buildStatus').textContent=''
  $('optimizedAnswer').textContent='Click Build memory to generate the optimized context.'
@@ -559,9 +627,11 @@ function prepareBuilder(question){
   const cached=memoryCache.get(buildKey(question))
   if(cached){
    inspectBuild(cached,true)
-   showMemory(question,cached)
+   const result=cached.graph?await selectGraph(cached,question):cached
+   if(ticket!==revision)return
+   showMemory(question,result)
   }else $('status').textContent='Build memory here or run a batch on Evaluation.'
- }catch(e){$('plan').textContent='';$('status').textContent=e.message}
+ }catch(e){if(ticket!==revision)return;$('plan').textContent='';$('status').textContent=e.message}
  ready()
 }
 $('cancelBuild').onclick=()=>{cancelled=true;$('cancelBuild').disabled=true}
@@ -571,9 +641,10 @@ $('build').onclick=async()=>{
  if(!preview)$('optimizedAnswer').textContent='Building optimized context…'
  $('cancelBuild').hidden=false;$('cancelBuild').disabled=false
  try{
+  if(graphAware()&&!question)throw Error('Enter a question for graph compression.')
   const result=await buildMemory(buildOptions(question),$('buildStatus'),()=>cancelled,{force:true})
   inspectBuild(result,false)
-  showMemory(question,result)
+  showMemory(question,await selectGraph(result,question))
   clearAnswers()
  }catch(e){
   const message=(preview?'Rebuild failed. Previous context retained. ':'No optimized context generated. ')+e.message
@@ -600,10 +671,18 @@ function syncStrategy(){
  for(const id of ['retention','limit','detail','nodeTokens','uncapped','levels','fanout','past','exact','focused']){
   $(id).closest('label').hidden=graph
  }
+ $('graphHint').hidden=$('graphLevel').parentElement.hidden=!graph
+ $('tailCount').parentElement.hidden=!!graphLevel()
+ for(const id of ['graphLimit','graphQuotes','graphRecent'])$(id).parentElement.hidden=graphLevel()!=='custom'
  $('generationPrompt').hidden=graph
  $('builder').hidden=!usesModel()
  $('treeOptions').hidden=$('mode').value==='extract'
  $('nodeTokens').disabled=$('uncapped').checked
+ const level=$('level')
+ level.disabled=$('mode').value!=='reduce'
+ level.parentElement.hidden=level.disabled
+ $('keep').disabled=level.disabled||level.value!=='custom'
+ $('keep').parentElement.hidden=$('keep').disabled
  $('budget').disabled=!useBudget
  $('recent').disabled=!windowOn
  $('retention').disabled=!dictOn
@@ -615,6 +694,7 @@ function syncStrategy(){
   treeDict:'Extract and merge JSON dictionaries. The last level combines all remaining dictionaries.',
   graph:'Extract source-backed facts from each chunk and merge them into evidence notes.',
   none:'The optimized prompt contains only the question. Choose a memory strategy to generate or edit notes.',
+  reduce:$('level').value==='high'?'High compression may lose many details.':'Whole sentences are removed from across the conversation. The same text is reused for every question.',
   window:'Only recent turns are included, up to the input budget. If the newest turn is too large, its middle is omitted.',
   dict:keepAll?'All recognized fields are kept without a token budget.':'Only dictionary facts are included, within both token limits.',
   both:keepAll?'The input budget limits recent turns only.':'Recent turns use the input budget first. Earlier facts use the remaining space.'
@@ -679,11 +759,14 @@ function applyContext(){
  updateFit()
  $('optimizedText').textContent=preview.optimized
  $('optimizedCount').textContent='~'+size.toLocaleString()+' tokens'
- $('optimizedMeta').textContent=noMemoryKept(text)?
-  'No memory kept. The prompt contains only the question. Raise the limits or choose another strategy.':(automatic?
-  (preview.shortened?'Newest turn, shortened':preview.retained+' recent turns')+' · '+preview.facts+' dictionary entries · ':'')+
+ const reasons={information:'little left to remove without losing details',short:'short conversation, kept whole',
+  dense:'little repetition, kept whole',limit:"cut to fit the model's context"}
+ $('optimizedMeta').textContent=automatic&&preview.reason?'Auto kept '+preview.kept_percent.toFixed(1)+'%: '+reasons[preview.reason]:noMemoryKept(text)?
+  (automatic&&preview.kept_percent===0?'0% kept · ':'')+'No memory kept. The prompt contains only the question. Raise the limits or choose another strategy.':(automatic?
+  preview.kept_percent!=null?preview.kept_percent.toFixed(1)+'% kept · ':(preview.shortened?'Newest turn, shortened':preview.retained+' recent turns')+' · '+preview.facts+' dictionary entries · ':'')+
   Math.abs(delta).toFixed(1)+(delta>=0?'% saved':'% larger')+
   (strategy().useBudget&&size>Number($('budget').value)?' · Over budget by ~'+(size-Number($('budget').value))+' tokens':'')
+ if(graphMode())$('optimizedMeta').textContent=$('graphLevel').selectedOptions[0].text+' · '+$('optimizedMeta').textContent
  $('optimizedBar').style.width=100*size/Math.max(size,preview.before)+'%'
  $('originalBar').style.width=100*preview.before/Math.max(size,preview.before)+'%'
  $('optimizedAnswer').textContent='Compare answers to test this version.'
@@ -745,9 +828,10 @@ function clearAnswers(){
  for(const id of sides)$(id+'Answer').textContent='Run a comparison to see the answer.'
  if(usesModel()&&preview)$('optimizedAnswer').textContent='Memory ready. The generated context appears below. Compare answers to test it.'
 }
-function update(){
+function update(keepNotes=false){
  const ticket=++revision
- versions=[];$('variant').replaceChildren();$('editor').value=''
+ const fixed=keepNotes===true&&graphMode()&&$('variant').selectedIndex>0
+ if(!fixed){versions=[];$('variant').replaceChildren();$('editor').value=''}
  clearTimeout(timer);preview=null;ready();clearAnswers()
  syncStrategy()
  updateScope()
@@ -759,9 +843,15 @@ function update(){
   for(const field of ['Text','Meta','Count'])$(id+field).textContent=''
   $(id+'Bar').style.width='0%'
  }
- if(usesModel()){prepareBuilder(prompt);return}
+ if(fixed){
+  preview=showOriginal(prompt,count)
+  applyContext()
+  ready()
+  return
+ }
+ if(usesModel()){prepareBuilder(prompt,ticket);return}
  $('editor').placeholder='No history selected. Enter context here.'
- if(!prompt||['turn','budget','recent','limit'].some(id=>!$(id).disabled&&(!$(id).value||!$(id).checkValidity()))){
+ if(!prompt||['turn','keep','budget','recent','limit'].some(id=>!$(id).disabled&&(!$(id).value||!$(id).checkValidity()))){
   $('status').textContent='Enter a question and valid whole-number limits.';return
  }
  $('status').textContent='Preparing prompts…'
@@ -782,10 +872,11 @@ function update(){
 function choose(){
  const t=tests[$('preset').value]
  $('question').value=t?t.question:$('preset').value==='summary'?demos[$('dataset').value].prompt:''
- $('expected').open=false;update()
+ $('expected').open=false;update(true)
 }
 function load(pairs,name,questions,initialQuestion=''){
  memoryCache.clear()
+ $('variant').replaceChildren()
  transcriptName=name
  setConversationGraph(null)
  tests=initialQuestion?questions:(questions||[]).map(([name,question,turn,expected])=>({name,question,turn,expected}))
@@ -793,6 +884,7 @@ function load(pairs,name,questions,initialQuestion=''){
 
  historyPairs=pairs;$('source').textContent=name+' · '+pairs.length+' turns'
  $('turn').max=$('turn').value=pairs.length
+ resetPlan()
  $('preset').replaceChildren()
  tests.forEach((t,i)=>$('preset').add(new Option(t.name,i)))
  $('preset').add(new Option('Custom question','custom'))
@@ -851,7 +943,9 @@ async function refreshModelOptions(){
  select.replaceChildren(...list.map(m=>new Option(m,m)))
  if(list.includes(selected))select.value=selected
  if(!list.length)select.add(new Option('No model running',''))
+ const previousLimit=reductionLimit('auto',selected)
  limits=sizes
+ if(autoPreview()&&previousLimit!==reductionLimit('auto',select.value))update()
  const judge=$('judge'), chosen=judge.value
  judge.replaceChildren(new Option('Same as answer model',''),...list.map(m=>new Option(m,m)))
  if(list.includes(chosen))judge.value=chosen
@@ -949,8 +1043,39 @@ $('cancelModel').onclick=()=>{
  if(modelState.loading)cancelModel()
  else{cancelState='queued';renderModelControls()}
 }
+function requestedKeep(){
+ return {auto:'auto',low:80,medium:60,high:40,custom:Number($('keep').value)}[$('level').value]
+}
+function reductionLimit(keep,model){
+ // Leave room for instructions, the question and a reply.
+ if(keep==='auto'&&limits[model])return Math.max(limits[model]-512,Math.floor(limits[model]/2))
+}
+function autoPreview(){
+ return $('mode').value==='reduce'&&requestedKeep()==='auto'
+}
+let reduction
+function reducedPrompt(text,question){
+ return (text?'Recent conversation:\n'+text+'\n\n':'')+question
+}
+async function reducedPreview(prompt){
+ const turn=Number($('turn').value),keep=requestedKeep(),limit=reductionLimit(keep,$('model').value)
+ if(!reduction||reduction.history!==historyPairs||reduction.turn!==turn||reduction.keep!==keep||reduction.limit!==limit){
+  reduction={history:historyPairs,turn,keep,limit,source:batchContext().source,
+   result:api('reduce',{history:historyPairs.slice(0,turn),keep,limit})}
+ }
+ const current=reduction
+ try{
+  const {text,kept_percent,reason}=await current.result
+  const original=reducedPrompt(current.source,prompt)
+  return {original,optimized:reducedPrompt(text,prompt),before:estimateTokens(original),kept_percent,reason}
+ }catch(e){
+  if(current===reduction)reduction=null
+  throw e
+ }
+}
 function previewFor(prompt,mode=$('mode').value,inputBudget=Number($('budget').value)){
  const {windowOn,dictOn,keepAll,useBudget}=strategy(mode)
+ if(mode==='reduce')return reducedPreview(prompt)
  // With no bounded memory, reserve just enough space for the required question.
  const budget=useBudget?inputBudget:Math.max(1,Math.ceil(new TextEncoder().encode(prompt).length/4))
  const settings={budget}
@@ -962,12 +1087,19 @@ function contextName(){
  const mode=$('mode').selectedOptions[0].textContent
  const {windowOn,dictOn,keepAll,useBudget}=strategy()
  const settings=[]
+ if($('mode').value==='reduce')settings.push($('level').selectedOptions[0].text+(requestedKeep()==='auto'?'':' · '+requestedKeep()+'% kept'))
  if(useBudget)settings.push($('budget').value+' token budget')
  if(windowOn)settings.push($('recent').value+' recent turns')
  if(dictOn)settings.push(keepAll?'Keep all facts':$('limit').value+' summary tokens')
- if(graphMode())settings.push($('chunkSize').value+' turns per chunk',$('tailCount').value+' verbatim turns')
+ if(graphMode()){
+  settings.push($('chunkSize').value+' turns per chunk',$('graphLevel').selectedOptions[0].text)
+  if(!graphLevel())settings.push($('tailCount').value+' verbatim turns')
+  if(graphLevel()==='custom')settings.push($('graphLimit').value+' tokens', $('graphQuotes').checked?'quotes':'no quotes',$('graphRecent').value+' recent turns')
+ }
  else if(usesModel())settings.push($('detail').value,focused()?'question-aware':'reusable')
- const version=$('variant').selectedIndex>0?$('variant').value:[mode,...settings].join(' · ')
+ const edited=$('variant').selectedIndex>0
+ if(edited&&graphMode())settings.push($('variant').value)
+ const version=edited&&!graphMode()?$('variant').value:[mode,...settings].join(' · ')
  return $('source').textContent+' through turn '+$('turn').value+' · '+version
 }
 function updateScope(){
@@ -975,11 +1107,12 @@ function updateScope(){
  $('contextName').textContent=historyPairs.length?contextName():'Choose a transcript on Compare.'
  $('scope').textContent=$('variant').selectedIndex>0?
   'Every question uses these fixed notes. Notes generated for one question may omit other facts.':
-  usesModel()?(focused()?'Build memory for each distinct question.':'Build once and reuse across questions. Inspect the build on Compare.'):
+  graphAware()?'Build the graph once and select evidence for each question.':usesModel()?(focused()?'Build memory for each distinct question.':'Build once and reuse across questions. Inspect the build on Compare.'):
+  $('mode').value==='reduce'?'Every question uses the same reduced transcript.':
   'Automatic memory is rebuilt for each question using the same turn cutoff and settings.'
 }
 function showPage(){
- const pages={compare:['comparePage','compareLink','Compare'],evaluate:['evalPage','evalLink','Evaluation'],
+ const pages={strategy:['strategyPage','strategyLink','Strategy'],compare:['comparePage','compareLink','Compare'],evaluate:['evalPage','evalLink','Evaluation'],
   graph:['graphPage','graphLink','Knowledge graph']}
  const hash=location.hash.slice(1)
  const current=Object.hasOwn(pages,hash)?hash:'compare'
@@ -1357,10 +1490,12 @@ function batchContext(){
   name:contextName(),
   async prompts(question,progress,stopped){
    if(!fixed&&usesModel()){
-    const result=await buildMemory(buildOptions(question),progress,stopped)
+    const built=await buildMemory(buildOptions(question),progress,stopped)
+    const result=await selectGraph(built,question)
     inspectBuild(result,result.reused)
-    if(!result.reused&&(!focused()||question===$('question').value.trim()))showMemory($('question').value.trim(),result)
-    return {original:'Recent conversation:\n'+source+'\n\n'+question,optimized:result.text+'\n\n'+question,
+    const active=$('question').value.trim()
+    if((!result.reused||graphLevel())&&(!(focused()||graphAware())||question===active))showMemory(active,result)
+    return {original:'Recent conversation:\n'+source+'\n\n'+question,optimized:(result.text?result.text+'\n\n':'')+question,
      build:{...result.metrics,reused:result.reused}}
    }
    if(!fixed)return previewFor(question)
@@ -1385,9 +1520,9 @@ $('run').onclick=async()=>{
  unlock()
  $('status').textContent=ok+' of 2 answers received. History unchanged.'
 }
-$('question').oninput=()=>{$('preset').value='custom';update()}
-for(const id of ['mode','turn','budget','recent','limit','retention'])$(id).oninput=update
-$('preset').onchange=choose;$('model').onchange=()=>{usesModel()?update():clearAnswers();updateFit()}
+$('question').oninput=()=>{$('preset').value='custom';update(true)}
+for(const id of ['mode','turn','level','keep','budget','recent','limit','retention'])$(id).oninput=update
+$('preset').onchange=choose;$('model').onchange=()=>{usesModel()||autoPreview()?update():clearAnswers();updateFit()}
 for(const el of $('builder').querySelectorAll('input,select,textarea'))el.oninput=update
 $('refresh').onclick=models;$('demo').onclick=demo
 $('upload').onclick=()=>$('file').click()
@@ -1412,11 +1547,11 @@ document.addEventListener('DOMContentLoaded',()=>{
  const status=$('batchStatus')
  function dataset(value){
   const items=JSON.parse(value)
-  if(!Array.isArray(items)||!items.length||items.length>100||items.some(t=>
+  if(!Array.isArray(items)||!items.length||items.length>500||items.some(t=>
    !t||['question','expected'].some(k=>typeof t[k]!=='string'||!t[k].trim())||
    (t.type!==undefined&&typeof t.type!=='string')||
    (t.turn!==undefined&&(!Number.isInteger(t.turn)||t.turn<1))))
-   throw Error('Provide 1–100 entries with question and expected text.')
+   throw Error('Provide 1–500 entries with question and expected text.')
   return items
  }
  function save(name,value){
@@ -1444,10 +1579,12 @@ document.addEventListener('DOMContentLoaded',()=>{
  const asker=model=>(action,fields)=>api('evaluate',{action,llm:{provider:'local',model},...fields})
  let comparison,halt=false
  const progress=$('comparisonStatus')
- for(const option of $('mode').options){
+ const graphChoices=[...$('graphLevel').options].filter(o=>!['all','custom'].includes(o.value)).map(o=>
+  new Option('Knowledge graph · '+o.text,'graph-'+o.value))
+ for(const option of [...$('mode').options,...graphChoices]){
   const label=document.createElement('label'),box=document.createElement('input')
   box.type='checkbox';box.value=option.value
-  box.checked=['both','window','dict'].includes(box.value)
+  box.checked=['both','window','dict','reduce'].includes(box.value)
   label.append(box,' '+option.text)
   $('strategies').append(label)
  }
@@ -1461,19 +1598,37 @@ document.addEventListener('DOMContentLoaded',()=>{
   const eligible=items.map((t,i)=>i).filter(i=>(items[i].turn??1)<=turn)
   const setups=[]
   let builds=0
-  function add(mode,name,budget=null){
-   const setup={mode,name,budget,buildCalls:0,status:'Not started',answers:[]}
+  const planned=new Set()
+  function add(mode,name,budget=null,keep=null){
+   const setup={mode,name,budget,keep,buildCalls:0,status:'Not started',answers:[]}
    setups.push(setup)
-   if(!usesModel(mode))return
-   setup.memory=buildOptions('',mode)
-   setup.questionAware=mode!=='graph'&&$('focused').checked
+   const level=mode.startsWith('graph-')?mode.slice(6):''
+   if(!level&&!usesModel(mode))return
+   if(level){
+    setup.mode='graph'
+    mode='graph'
+    setup.level=level
+   }
+   setup.memory=buildOptions('',mode,!!level)
+   const perQuestion=mode!=='graph'&&$('focused').checked
+   setup.questionAware=level?level!=='low':perQuestion
    try{
-    builds+=memoryPlan(setup.memory)*(setup.questionAware?eligible.length:Number(eligible.length>0))
+    const key=JSON.stringify(setup.memory)
+    if(planned.has(key))return
+    planned.add(key)
+    builds+=memoryPlan(setup.memory)*(perQuestion?eligible.length:Number(eligible.length>0))
    }catch(e){setup.error=e.message}
   }
   add('full','Full transcript')
   for(const box of $('strategies').querySelectorAll(':checked')){
    const mode=box.value,name=box.parentElement.textContent.trim()
+   if(mode==='reduce'){
+    const rates=$('keepRates').value.split(',').map(t=>t.trim().toLowerCase())
+    if(rates.length>6||new Set(rates.map(Number)).size!==rates.length||
+       rates.some(t=>t!=='auto'&&(!/^\d+$/.test(t)||+t<1||+t>99)))throw Error('Enter 1–6 distinct rates: auto or whole percentages from 1 to 99.')
+    for(const rate of rates)add(mode,name,null,rate==='auto'?rate:+rate)
+    continue
+   }
    for(const budget of strategy(mode).useBudget?budgets:[null])add(mode,name,budget)
   }
   const maxCalls=builds+2*eligible.length*setups.length
@@ -1488,7 +1643,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   try{
    const {setups,maxCalls,eligible,model}=comparisonPlan()
    $('cost').textContent=setups.length+' setups · up to '+maxCalls+' model calls including builds and grading'
-   const issue=!eligible.length?'No questions through this cutoff':!model?'Select an answer model':
+   const issue=!$('margin').checkValidity()?'Check the allowed accuracy drop':!eligible.length?'No questions through this cutoff':!model?'Select an answer model':
     !$('temperature').validity.valid?'Check the answer temperature':''
    if(issue)$('cost').textContent+=' · '+issue
    run.disabled=!!issue
@@ -1503,6 +1658,15 @@ document.addEventListener('DOMContentLoaded',()=>{
  async function runSetup(s,source){
   const {items,eligible,model,judge,temperature}=comparison
   const ask=asker(model),grade=asker(judge)
+  let reduced
+  if(s.keep){
+   try{
+    reduced=await api('reduce',{history:historyPairs.slice(0,comparison.turn),keep:s.keep,limit:reductionLimit(s.keep,model)})
+    s.keptPercent=reduced.kept_percent
+    if(s.keep==='auto')s.reason=reduced.reason
+   }
+   catch(e){s.error=e.message}
+  }
   for(const i of eligible){
    if(halt||s.error)break
    const {question,expected}=items[i],result={number:i+1}
@@ -1510,17 +1674,19 @@ document.addEventListener('DOMContentLoaded',()=>{
    let prompt
    try{
     if(s.mode==='full')prompt='Recent conversation:\n'+source+'\n\n'+question
+    else if(s.keep)prompt=reducedPrompt(reduced.text,question)
     else if(s.memory){
-     const cfg=s.questionAware?{...s.memory,focus:question}:s.memory
+     const cfg=s.questionAware&&!s.level?{...s.memory,focus:question}:s.memory
      const built=await buildMemory(cfg,progress,()=>halt,{onCall:()=>s.buildCalls++})
-     prompt=built.text+'\n\n'+question
+     const {text}=await selectGraph(built,question,compression(s.level||''))
+     prompt=(text?text+'\n\n':'')+question
     }else if(s.mode==='none')prompt=question
     else prompt=(await previewFor(question,s.mode,s.budget)).optimized
     if(halt)break
     const suffix=prompt.endsWith(question)?question:question.trim()
     result.emptyMemory=noMemoryKept(prompt.slice(0,-suffix.length),s.mode)
     result.estimatedTokens=estimateTokens(prompt)
-    progress.textContent=s.name+(s.budget?' · '+s.budget:'')+' · '+s.answers.length+' of '+eligible.length
+    progress.textContent=s.name+(s.keep?' · '+rateLabel(s):s.budget?' · '+s.budget:'')+' · '+s.answers.length+' of '+eligible.length
     Object.assign(result,await ask('answer',{prompt,answer_temperature:temperature,seed:1}))
     if(!halt)Object.assign(result,await grade('grade',{question,expected,answer:result.answer}))
    }catch(e){
@@ -1532,6 +1698,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   s.status=halt?'Incomplete':!s.scored?'Failed':s.scored===eligible.length?'Finished':'Partial'
  }
  $('runComparison').onclick=async()=>{
+  $('keepVerdict').hidden=true
   comparison=comparisonPlan()
   const unlock=lockControls(),source=batchContext().source
   halt=false
@@ -1550,6 +1717,45 @@ document.addEventListener('DOMContentLoaded',()=>{
    $('exportComparison').hidden=false
   }finally{$('stopComparison').hidden=true;unlock()}
  }
+ $('margin').oninput=()=>{if(comparison&&!$('exportComparison').hidden)verdict(comparison)}
+ function rateLabel(s){
+  if(s.keep==='auto')return s.keptPercent==null?'Auto':'Auto ('+Math.round(s.keptPercent)+'%)'
+  return s.keep+'%'
+ }
+ function verdict(data){
+  const out=$('keepVerdict'),margin=Number($('margin').value)
+  const fixed=data.setups.filter(s=>typeof s.keep==='number')
+  const auto=data.setups.find(s=>s.keep==='auto'&&s.metrics?.interval)
+  const rates=fixed.filter(s=>s.metrics?.interval).sort((a,b)=>b.keep-a.keep)
+  data.margin=margin
+  const messages=[]
+  if(rates.length&&$('margin').checkValidity())messages.push(fixedVerdict())
+  if(auto){
+   const delta=auto.metrics.difference
+   messages.push('Auto kept '+Math.round(auto.keptPercent)+'%: '+(delta>0?'+':'')+delta.toFixed(1)+' points vs full.')
+  }
+  out.textContent=data.verdict=messages.join(' ')
+  out.hidden=!messages.length
+
+  function fixedVerdict(){
+   function lowest(test){
+    let rate
+    for(const s of rates){
+     if(!test(s.metrics))break
+     rate=s.keep
+    }
+    return rate
+   }
+   const observed=lowest(m=>m.difference>=-margin),confirmed=lowest(m=>m.interval[0]>=-margin)
+   const count=data.sharedQuestions.length
+   let message='Lowest keep rate within '+margin+' points: '
+   if(confirmed)message+=confirmed+'% confirmed'+(observed!==confirmed?', '+observed+'% observed':'')+' ('+count+' shared questions).'
+   else if(observed)message+=observed+'% observed. Not enough questions to confirm: '+count+' shared.'
+   else message+='No tested rate qualifies ('+count+' shared questions).'
+   if(rates.length<fixed.length)message+=' Not all rates finished.'
+   return message
+  }
+ }
  function summarizeComparison(data){
   const active=data.setups.filter(s=>s.scored&&s.status!=='Incomplete')
   // Index by dataset position so identical questions remain separate observations.
@@ -1566,6 +1772,16 @@ document.addEventListener('DOMContentLoaded',()=>{
    const mean=key=>rows.reduce((sum,a)=>sum+a[key],0)/n
    s.metrics={correct,total:n,accuracy:100*correct/n,meanTokens:mean(measured?'inputTokens':'estimatedTokens'),
     meanSeconds:mean('seconds')}
+   const full=data.setups[0]
+   if(s!==full&&full.metrics){
+    const lost=shared.filter(i=>full.answers[i].correct&&!s.answers[i].correct).length
+    const gained=shared.filter(i=>!full.answers[i].correct&&s.answers[i].correct).length
+    // Agresti–Min paired interval. The reported point estimate stays unadjusted.
+    const N=n+2,delta=gained-lost,d=delta/N
+    const width=1.96*Math.sqrt(gained+lost+1-delta*delta/N)/N
+    Object.assign(s.metrics,{lost,gained,difference:100*delta/n,
+     interval:[100*Math.max(-1,d-width),100*Math.min(1,d+width)]})
+   }
   }
   $('coverage').textContent=n+' shared question'+(n===1?'':'s')+' · '+data.leftOut+' left out (including '+
    (data.items.length-data.eligible.length)+' beyond cutoff) · '+(n?data.tokenSource+' prompt tokens':'No common scores to plot')
@@ -1576,11 +1792,13 @@ document.addEventListener('DOMContentLoaded',()=>{
    const error=s.error||s.answers.find(a=>a.error)?.error
    const empty=s.answers.filter(a=>a.emptyMemory).length
    const status=[s.status,error,empty?'No memory kept in '+empty+' of '+s.answers.length+' prompts':''].filter(Boolean).join(' · ')
-   for(const value of [s.number,s.name,s.budget?.toLocaleString('en-US')??'—',m?m.correct+'/'+m.total+' ('+m.accuracy.toFixed(1)+'%)':'—',
+   for(const value of [s.number,s.name,s.keep?rateLabel(s):s.budget?.toLocaleString('en-US')??'—',m?m.correct+'/'+m.total+' ('+m.accuracy.toFixed(1)+'%)':'—',
+     m?.interval?m.difference.toFixed(1)+' pts ('+m.interval.map(v=>v.toFixed(1)).join(' to ')+') · '+m.lost+' lost, '+m.gained+' gained':'—',
      m?m.meanTokens.toFixed(1):'—',m?m.meanSeconds.toFixed(2)+' s':'—',s.buildCalls,status])
     tr.insertCell().textContent=value
   }
   $('comparisonTable').hidden=false
+  verdict(data)
   drawComparison(n?active:[])
  }
  let plotted=[],plotWidth
@@ -1623,9 +1841,9 @@ document.addEventListener('DOMContentLoaded',()=>{
   label((left+right)/2,bottom+44,'Mean prompt tokens'+(narrow?' · numbers match the table':''))
   label(-(top+bottom)/2,11,'Accuracy').setAttribute('transform','rotate(-90)')
   const points=setups.map(s=>({s,x:x(s.metrics.meanTokens),y:y(s.metrics.accuracy),
-   name:s.name+(s.budget?' · '+s.budget.toLocaleString('en-US'):'')}))
+   name:s.name+(s.keep?' · '+rateLabel(s):s.budget?' · '+s.budget.toLocaleString('en-US'):'')}))
   const previous=new Map()
-  for(const p of points.filter(p=>p.s.budget).sort((a,b)=>a.s.budget-b.s.budget)){
+  for(const p of points.filter(p=>p.s.budget||typeof p.s.keep==='number').sort((a,b)=>(a.s.keep??a.s.budget)-(b.s.keep??b.s.budget))){
    const last=previous.get(p.s.mode)
    if(last)line(last.x,last.y,p.x,p.y,'#b9c8f5',2)
    previous.set(p.s.mode,p)
@@ -1724,14 +1942,15 @@ document.addEventListener('DOMContentLoaded',()=>{
    $('regrade').hidden=true
    $('saveReport').hidden=true
    $('saveContext').hidden=true
-   const questionAware=focused()&&$('variant').selectedIndex<=0
+   const questionAware=(focused()||graphAware())&&$('variant').selectedIndex<=0
    snapshot={version:1,source:ctx.name,turn:ctx.turn,model:llm.model,questionAware,contexts:[]}
    const byText=new Map()
    report={source:ctx.name,provider:llm.provider,model:llm.model,judge,runs,total:items.length*runs,
     settings:{temperature,order:'alternating'},rows:[]}
    if(usesModel()&&$('variant').selectedIndex<=0){
     report.memory=buildOptions('')
-    if(!graphMode())report.memory.questionAware=questionAware
+    if(graphLevel())Object.assign(report.memory,compression())
+    if(!graphMode()||graphLevel())report.memory.questionAware=questionAware
     report.construction={calls:0,seconds:0,input:0,output:0,reuses:0}
    }
    startResults(report)
@@ -1952,6 +2171,217 @@ function renderResults(report){
   lines.push($('batchScore').textContent)
  }
  report.summary=lines.join('\n')
+}
+{
+ const names={recent:'Recent',graph:'Graph',reduced:'Reduced','graph,reduced':'Graph + Reduced',archive:'Archive only'}
+ const colors={recent:'#2448a1',graph:'#006958',reduced:'#76509b',archive:'#505d71'}
+ let plan,built,source,rows,active,name,planner,fileName=''
+ const doc=()=>$('planSource').value==='doc'
+ const budget=()=>Number($('planBudget').value)
+ const range=p=>rows.slice(p.from-1,p.to)
+ const original=items=>items.map((b,i)=>b.speaker?
+  (b.turn===items[i-1]?.turn&&b.speaker===items[i-1]?.speaker?'':'\nTurn '+b.turn+' '+b.speaker+': ')+b.text:b.text).join('')
+ function reset(){
+  plan=built=null
+  $('planStale').textContent=''
+  $('planResult').hidden=true
+  $('planStatus').textContent=''
+  $('planDoc').hidden=!doc()
+  $('planName').textContent=doc()?fileName:$('source').textContent+' through turn '+$('turn').value
+ }
+ $('planSource').onchange=reset
+ $('planText').oninput=()=>{fileName='';reset()}
+ $('planFile').onchange=async()=>{
+  const file=$('planFile').files[0]
+  if(!file)return
+  try{
+   const text=await file.text()
+   if(file!==$('planFile').files[0])return
+   fileName=file.name
+   $('planText').value=text
+   reset()
+  }catch{$('planStatus').textContent='Could not read file.'}
+ }
+ $('turn').addEventListener('input',reset)
+ $('planner').onchange=()=>{
+  const el=$('planner')
+  $('planCloud').hidden=!el.value||el.value==='local'
+  $('planKey').value=''
+  $('planNotice').textContent='The whole text will be sent to '+el.selectedOptions[0].text.replace('API · ','')+'.'
+ }
+ function stale(){
+  if(built)$('planStale').textContent='Layers out of date. Build again.'
+  $('planBuilt').hidden=true
+  built=null
+  $('planHits').textContent=''
+  $('exportPlan').disabled=true
+ }
+ $('planBudget').oninput=stale
+ function choosePart(i){
+  active=i
+  const p=plan.parts[i]
+  $('planOriginal').textContent=original(range(p))
+  $('planBoundary').replaceChildren()
+  for(let j=p.from+1;j<=p.to;j++)$('planBoundary').add(new Option(j,j))
+  $('planSplit').disabled=p.from===p.to
+  $('planMerge').disabled=i===plan.parts.length-1
+  Array.from($('planRows').children).forEach((row,j)=>row.style.background=i===j?'#edf3ff':'')
+ }
+ function draw(i){
+  $('planRows').replaceChildren()
+  $('planStrip').replaceChildren()
+  $('planLegend').replaceChildren()
+  $('planRange').textContent=doc()?'Paragraphs':'Turns'
+  const used=new Set()
+  plan.parts.forEach((p,j)=>{
+   const group=range(p),key=p.layers.join(),color=colors[p.layers[0]]
+   p.tokens=group.reduce((n,b)=>n+estimateTokens(b.text),0)
+   p.turns=doc()?null:[group[0].turn,group.at(-1).turn]
+   const strip=document.createElement('button')
+   strip.style.flex=Math.max(1,p.tokens)+' 1 0'
+   strip.style.background=color
+   strip.textContent=j+1+' '+names[key]
+   strip.title=strip.textContent+' · '+p.title
+   strip.setAttribute('aria-label',strip.title)
+   strip.onclick=()=>choosePart(j)
+   $('planStrip').append(strip)
+   if(!used.has(key)){
+    const label=document.createElement('strong')
+    label.textContent=names[key]
+    label.style.color=color
+    $('planLegend').append(label)
+    used.add(key)
+   }
+   const row=$('planRows').insertRow()
+   const button=document.createElement('button')
+   button.textContent=j+1
+   button.setAttribute('aria-label','Show part '+(j+1))
+   button.onclick=strip.onclick
+   row.insertCell().append(button)
+   row.insertCell().textContent=(p.turns||[p.from,p.to]).join('–')
+   row.insertCell().textContent=p.title
+   row.insertCell().textContent=p.tokens
+   const select=document.createElement('select')
+   select.setAttribute('aria-label','Part '+(j+1)+' stored in')
+   for(const [value,label] of Object.entries(names))select.add(new Option(label,value))
+   select.value=key
+   select.onchange=()=>{p.layers=select.value.split(',');edit(j)}
+   row.insertCell().append(select)
+   row.insertCell().textContent=p.why
+  })
+  choosePart(i)
+ }
+ function edit(i){
+  let next=1
+  for(const p of plan.parts){
+   if(p.from!==next||p.to<p.from||!Object.hasOwn(names,p.layers.join()))throw Error('Check part boundaries and layers.')
+   next=p.to+1
+  }
+  if(next!==rows.length+1)throw Error('Include all blocks.')
+  stale()
+  draw(i)
+  $('planRows').rows[i].querySelector('select').focus()
+ }
+ $('planSplit').onclick=()=>{
+  const p=plan.parts[active],cut=+$('planBoundary').value
+  plan.parts.splice(active+1,0,{...p,from:cut,title:rows[cut-1].text.trim().slice(0,80),why:'Split manually'})
+  p.to=cut-1
+  edit(active)
+ }
+ $('planMerge').onclick=()=>{
+  plan.parts[active].to=plan.parts.splice(active+1,1)[0].to
+  edit(active)
+ }
+ async function runPlan(message,fn){
+  if(busy)return
+  const unlock=lockControls()
+  $('planStatus').textContent=message
+  try{await fn()}catch(e){$('planStatus').textContent=e.message}
+  finally{
+   unlock()
+   $('exportPlan').disabled=!built
+   if(plan)choosePart(active)
+  }
+ }
+ $('suggestPlan').onclick=()=>runPlan('Planning…',async()=>{
+  reset()
+  $('planStatus').textContent='Planning…'
+  source=doc()?{text:$('planText').value}:{history:historyPairs.slice(0,+$('turn').value)}
+  name=$('planName').textContent||'Pasted text'
+  if(!Number.isSafeInteger(budget())||budget()<1)throw Error('Enter a positive integer budget.')
+  if(!doc()&&(!Number.isInteger(+$('turn').value)||+$('turn').value<1||+$('turn').value>historyPairs.length))
+   throw Error('Choose a valid cutoff in Compare.')
+  const provider=$('planner').value
+  planner=provider?{provider,model:provider==='local'?$('model').value:$('planModel').value.trim()}:null
+  if(planner&&!planner.model)throw Error('Choose a planner model.')
+  const options=planner&&provider!=='local'?{...planner,key:$('planKey').value}:planner
+  $('planKey').value=''
+  plan=await api('strategy-suggest',{...source,budget:budget(),planner:options})
+  rows=plan.blocks
+  $('planStatus').textContent=plan.warnings.join(' ')
+  $('planResult').hidden=false
+  stale()
+  draw(0)
+ })
+ $('buildPlan').onclick=()=>runPlan('Building…',async()=>{
+  if(!Number.isSafeInteger(budget())||budget()<1)throw Error('Enter a positive integer budget.')
+  stale()
+  const parts=structuredClone(plan.parts),model=$('model').value,turns=new Set(),warnings=[]
+  let facts=[]
+  for(const p of parts)if(p.layers.includes('graph')){
+   if(model&&source.history)range(p).forEach(b=>turns.add(b.turn))
+   else{
+    p.layers=['reduced']
+    warnings.push('Part '+(parts.indexOf(p)+1)+' uses Reduced because Graph needs a conversation and a local model.')
+   }
+  }
+  for(const turn of turns){
+   $('planStatus').textContent='Extracting turn '+turn+'…'
+   const result=await api('graph-extract',{model,first_turn:turn,turns:[source.history[turn-1]]})
+   facts.push(...result.facts)
+  }
+  if(turns.size)facts=(await api('graph-merge',{facts})).facts
+  const result=await api('strategy-build',{...source,parts,budget:budget(),facts})
+  built=result
+  built.parts=parts
+  $('planHits').textContent=''
+  built.warnings.unshift(...warnings)
+  $('planWarnings').textContent=built.warnings.join(' ')
+  $('planLayers').replaceChildren()
+  function panel(label,text){
+   const card=document.createElement('article'),title=document.createElement('h2'),body=document.createElement('pre')
+   title.textContent=label+' · '+estimateTokens(text)+' tokens'
+   body.textContent=text
+   card.append(title,body)
+   $('planLayers').append(card)
+  }
+  const {recent,graph,reduced,archive}=built.layers
+  panel('Recent',original(recent))
+  panel('Graph facts',graph.map(f=>'Turn '+f.turn+' · '+f.speaker+' · '+f.subject+' '+f.relation+' '+f.object+(f.superseded_by?' (replaced in turn '+f.superseded_by+')':'')+'\n“'+f.quote+'”').join('\n\n'))
+  panel('Reduced text',reduced.text)
+  panel('Archive',original(archive))
+  $('planContext').textContent=built.context
+  $('planTotal').textContent='Final prompt context · '+built.tokens+' / '+budget()+' tokens'
+  $('planBuilt').hidden=false
+  $('planStatus').textContent=plan.warnings.join(' ')
+  $('planStale').textContent=''
+  $('exportPlan').disabled=false
+ })
+ $('planSearch').onclick=()=>runPlan('Searching…',async()=>{
+  const hits=await api('strategy-search',{...source,question:$('planQuery').value})
+  $('planHits').textContent=hits.map(b=>'Part '+(plan.parts.findIndex(p=>p.to>=b.id)+1)+' · '+(b.turn?'Turn '+b.turn:'Paragraph '+b.id)+'\n'+b.text).join('\n\n')||'No matches.'
+  $('planStatus').textContent=plan.warnings.join(' ')
+ })
+ $('exportPlan').onclick=()=>{
+  const data={source:name,budget:budget(),planner:planner||{provider:'rules',model:''},parts:built.parts,
+   layers:built.layers,warnings:[...plan.warnings,...built.warnings]}
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+  link.download='strategy.json'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+ }
+ window.resetPlan=reset
 }
 syncStrategy();ready();demo();models()
 </script></html>

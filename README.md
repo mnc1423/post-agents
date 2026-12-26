@@ -374,6 +374,29 @@ from the **Conversation demo** menu, or load a UTF-8 text file with
 alternating `Turn 01 — User` and `Turn 01 — Agent` headings on separate lines.
 Choose the last turn to include and enter a question. The original uses all
 pairs through that turn. The optimized version uses the selected memory settings.
+**Reduced original** measures the share kept in UTF-8 bytes, including speaker labels.
+
+| Compression | Original kept |
+| --- | --- |
+| Auto | Varies with repetition and available context |
+| Low (default) | 80% |
+| Medium | 60% |
+| High | 40%, with many details potentially lost |
+| Custom | 1–100% |
+
+Auto targets 85% of the weighted information in words and adjacent word pairs.
+Repeated occurrences contribute progressively less. Ordinary conversations land near
+80% kept. Auto mainly helps repetitive ones. It keeps conversations under 1,000
+estimated tokens whole, and also keeps the original if removal saves less than 5%.
+When the model's context size is known, Auto also fits the text to it, leaving 512 tokens
+for the question and reply, or half the context if that is less.
+
+Fixed percentages are upper bounds.
+It removes whole sentences or lines across the conversation. It favors uncommon details,
+numbers and corrections. The actual percentage can be lower when a sentence cannot fit.
+All questions reuse the same text. At 100% both prompts match. Changing earlier text
+can invalidate a provider’s prompt cache.
+
 Choose **No memory** to compare against the question alone.
 The extended demos can be previewed without a model. To generate an answer from
 the full transcript, load the model with enough context or reduce the turn cutoff.
@@ -457,7 +480,27 @@ subject or explore the interactive drawing. Select a node to see its incoming
 and outgoing facts, drag to pan, or use the zoom and fit controls. Search filters
 both views, including source quotes. Expand a turn to see the source. Replaced
 facts show the turn that replaced them. Clear **Show replaced facts** to hide
-them. The graph excludes recent turns kept verbatim.
+them. All facts excludes recent turns kept verbatim from extraction.
+
+**Knowledge graph compression** is experimental. Answer accuracy has **not been measured yet**.
+All facts keeps the existing settings. The other levels build the graph from
+every selected turn once. Changing the question or compression reuses that graph.
+Facts from turns shown in full are omitted from the notes.
+
+| Compression | Evidence | Latest turns in full |
+| --- | --- | --- |
+| All facts (default) | Merged notes, including earlier values | Your verbatim setting |
+| Auto | Question matches with quotes and linked facts. If evidence is weak, search up to three original passages. | 2 |
+| Low | All current facts with quotes | 4 |
+| Medium | Question matches and linked facts with quotes | 2 |
+| High | Up to eight best matches without quotes | 1 |
+| Custom | Best matches within a total token limit, with optional quotes | 0–50 |
+
+Auto, Medium, High and Custom select facts for each question. They show replaced
+values only for questions about earlier values or changes. Only Auto searches
+earlier text for facts extraction missed. Custom reserves room for recent turns
+first. Increase the limit if those turns alone exceed it. Edited notes are sent
+as written for every question.
 
 The tab shows the last graph built or reused on **Compare** or by an
 **Evaluation** batch. Changing settings leaves it visible with a note until
@@ -509,7 +552,7 @@ the selected transcript through the cutoff and require that cutoff for reuse.
    question is valid, the retained questions replace the current set. Quote matching
    ignores whitespace differences and preserves the source passage. Review the
    reference answers before testing. Save and reload JSON to compare settings
-   on the same questions. Custom sets accept up to 100 entries such as
+   on the same questions. Custom sets accept up to 500 entries such as
    `[{"question":"Which city?","expected":"Seoul"}]`.
 3. **Run all questions** sends each prompt independently without reference
    answers. Exact matches pass directly. The question and judge model grades
@@ -561,7 +604,152 @@ uncached builds. Each eligible question runs once per setup, including one full
 transcript baseline. Comparisons use automatic memory with the settings from
 **Compare**, leaving edits and batch results intact.
 
+For **Reduced original**, enter one to six distinct entries such as `auto, 80, 60, 40`.
+Use `auto` once at most and whole percentages from 1 to 99. Auto reports its actual
+percentage and accuracy change separately from the fixed-rate verdict.
+The full transcript supplies 100%. Each rate runs once across the question set.
+**vs full** shows the accuracy change in percentage points and a paired 95% Agresti–Min interval.
+Lost and gained count questions where only one side was correct. Questions from one
+conversation are not fully independent, so the interval can be optimistic.
+
+Change **Allowed accuracy drop** to update the verdict without running models again.
+Observed uses the measured change. Confirmed uses the lower end of the interval.
+The lowest qualifying rate must also pass at every higher tested rate.
+
 The plot and table use questions scored by every completed setup with scores.
 Counts are measured only when available throughout that shared set. **Stop**
 keeps finished setups and excludes the interrupted one. **Export comparison**
 saves the questions, answers, errors and metrics as JSON.
+
+### Suggest a strategy
+
+Open **Strategy** to use the conversation through the turn selected in Compare,
+paste text or open a text or Markdown file. Set the prompt budget and choose
+**Suggest strategy**. Inspect each part, split or merge it and edit its layers.
+These plans are suggestions. Their accuracy has not been measured.
+
+- **Recent** sends the original wording.
+- **Graph** stores extracted facts with turn numbers and supporting quotes.
+  The prompt uses compact facts. Extraction needs a conversation and a selected
+  local model. Otherwise the builder uses Reduced and shows a warning.
+- **Reduced** selects whole sentences across the assigned text within the remaining budget.
+- **Archive** always keeps every original block for keyword search. Archive-only
+  parts leave a location marker in the prompt.
+
+Rules run without a model. A local planner uses the selected model. Choosing
+Claude, Gemini or an OpenAI-compatible API sends the entire selected text to
+that provider in batches. The page keeps entered keys in memory and excludes
+them from JSON exports. **Build layers** shows the stored material and the final
+prompt with estimated token counts. Export includes the full archive.
+
+### Find the sweet spot
+
+`sweetspot.py` finds how far a conversation can be reduced before a model's answers get worse.
+Stop any model loaded in Memory lab first, then run:
+
+```bash
+python3 sweetspot.py --data memory_benchmark --model Qwen3.5-9B-Q4_K_M --grader E4B-it-UD-Q5
+```
+
+For a local model, any part of the file name that matches only one downloaded model works.
+
+1. **Quick look.** It asks about 40 questions with the full text and with 80, 60, 40 and 20% kept,
+   prints the range where accuracy starts to fall, and estimates the time for the full search.
+2. **It asks before continuing.** Answer `n` to stop. The same command with `--continue` resumes later.
+3. **Detailed search.** It tests that range in 5% steps with more questions and reports where accuracy
+   starts to fall, the lowest rate within the allowed drop, and the best value.
+4. **Final check.** It tests the chosen rates on the 30% of questions the search never used.
+
+Best value is the percentage of tokens saved minus 5 for every accuracy point lost. Change the 5 with
+`--point-worth`, and the allowed drop of 3 points with `--margin`.
+
+`--data` is a folder with `answers.jsonl` and one `<conversation_id>.txt` per conversation in the demo
+format. Each line of `answers.jsonl` needs `id`, `conversation_id`, `as_of_turn`, `question` and `answer`.
+Without `--data` it uses the 24 demo questions, which are too few for a reliable result.
+Use 100 or more questions, and a grader that is not the model being tested.
+
+Use `--running` for the model already loaded on the local endpoint, or `--provider api`, `gemini` or
+`claude` with the key in the environment. Cloud providers receive the conversations and may charge
+for every question. Results, including the answers, are saved in `sweetspot-results.json`.
+
+### Reduction results
+
+Keeping 80% of the original text used about 14% fewer prompt tokens and scored 2–3 points
+below the full text. Auto performed about the same as that. Accuracy fell sharply at 40%.
+
+![Line graph of accuracy against prompt tokens saved for Qwen3.5 9B and Gemma 4 E4B. The table below lists the values.](docs/keep-rate-accuracy.svg)
+
+**Short conversations.** Five synthetic conversations of 10 turns, up to about 3,000 tokens,
+with 100 questions. Each question sees only the turns up to its own cutoff.
+
+| Context | Tokens saved | Qwen3.5 9B | Gemma 4 E4B |
+|---|---:|---:|---:|
+| Full text | 0% | 90/98 (91.8%) | 96/100 (96.0%) |
+| Auto, 85% kept on average | 12% | 88/98 (89.8%) | 94/100 (94.0%) |
+| Low compression, 80% kept | 14% | 87/98 (88.8%) | 94/100 (94.0%) |
+| Medium compression, 60% kept | 34% | 84/98 (85.7%) | 91/100 (91.0%) |
+| High compression, 40% kept | 54% | 73/98 (74.5%) | 76/100 (76.0%) |
+| Custom, 20% kept | 76% | 48/98 (49.0%) | 43/100 (43.0%) |
+| Most recent 80% of text | 22% | 72/98 (73.5%) | 81/100 (81.0%) |
+| Most recent 60% of text | 41% | 62/98 (63.3%) | 73/100 (73.0%) |
+
+**Longer conversations.** The two extended demos, about 11,000 prompt tokens on average,
+with 24 questions.
+
+| Context | Tokens saved | Qwen3.5 9B | Gemma 4 E4B |
+|---|---:|---:|---:|
+| Full text | 0% | 21/22 | 22/24 |
+| Auto, 79% kept on average | 16% | 21/22 | 22/24 |
+| Low compression, 80% kept | 15% | 21/22 | 22/24 |
+| Medium compression, 60% kept | 35% | 20/22 | 18/24 |
+| High compression, 40% kept | 56% | 19/22 | 19/24 |
+| Custom, 20% kept | 77% | 15/22 | 16/24 |
+| Most recent 80% of text | 20% | 15/22 | 17/24 |
+| Most recent 60% of text | 39–40% | 13/22 | 14/24 |
+
+**LongMemEval.** 100 of the 500 questions in the cleaned
+[LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) `oracle` file,
+sampled by question type. Unrelated chat sessions were added to bring each conversation to
+14,000–16,000 estimated tokens, so these scores cannot be compared with published ones.
+
+| Context | Tokens saved | Qwen3.5 9B | Change from full text (95% interval) |
+|---|---:|---:|---:|
+| Full text | 0% | 63/100 | |
+| Low compression, 80% kept | 20% | 71/100 | +8 (−0.4 to +16.1) |
+| Medium compression, 60% kept | 39% | 60/100 | −3 (−12.3 to +6.5) |
+
+Neither change is large enough to rule out chance. Preference questions and 20 conversations
+over 15,000 tokens were left out. Three runs that hit the 600-token answer limit count as wrong.
+Gemma 4 E4B graded the answers first. Its grading had clear errors, so Claude rechecked all 60
+questions with a wrong or failed verdict without seeing which context produced each answer.
+The 40 questions graded correct in every context were not rechecked.
+
+What the results show:
+
+- Auto is a safe default, not a better one. It scored within about a point of Low on both question sets and
+  saved about the same. It left the whole text in place for 14 of the 100 questions, where the
+  conversation was still under 1,000 tokens.
+- Reducing across the conversation beat keeping only recent text. At 60% kept it used fewer
+  tokens than the most recent 80% and still scored higher on both question sets.
+- The percentage kept is measured in bytes. Token savings are smaller because the numbers and
+  names that remain use more tokens per character.
+- When needed text was removed, a model sometimes gave a wrong answer with confidence instead
+  of saying the information was missing.
+
+Limits of this test:
+
+- Neither Auto nor 80% is confirmed to be within 3 points of full text. On the 100-question set,
+  the 95% intervals for Auto run from −6.4 to +2.4 points for Qwen and from −6.2 to +2.3 for Gemma.
+  For 80% they run from −6.9 to +0.9 and from −6.2 to +2.3.
+- No conversation was long enough to reach Auto's context limit, so that part is untested here.
+- The scoring rules were adjusted using the 24 extended demo questions, so those results may
+  be optimistic. The 100-question set was not used for tuning.
+- Each question ran once per context at temperature 0. Each model graded the other's answers.
+  Some correct answers were marked wrong for leaving out extra detail in the reference.
+- Two of the 100 questions and two of the 24 are left out for Qwen because an answer or grade
+  failed in at least one context.
+
+Measured in December 2026 with local GGUF models (Qwen3.5 9B Q4_K_M, Gemma 4 E4B UD-Q5_K_XL),
+and one NVIDIA GPU with 8 GB of memory. The two tables above LongMemEval used the largest context
+tested that ran without slowing down: 32,768 tokens for Qwen and 131,072 for Gemma. LongMemEval
+used 20,480.

@@ -1,17 +1,22 @@
 """Standalone local A/B test for conversation memory."""
 import json
+import os
 import re
 import signal
 from pathlib import Path
 from time import perf_counter
 from http.server import ThreadingHTTPServer
 
+import graph_context
 import llm
+import strategy_builder as strategy
+from strategy_builder import validate_history
 from local_models import LocalServer
 from conversation_graph import extract_turns, merge_facts
 from evaluation import evaluate
 from knowledge_graph import build_graph
 from dashboard import Handler
+from preprocessing.reduced_history.agent import reduce
 from preprocessing.client import optimize
 from preprocessing.settings import settings
 from preprocessing.sliding_window.agent import render
@@ -45,15 +50,10 @@ def parse(text):
 
 
 def compare(data):
-    history = data["history"]
+    history = validate_history(data["history"])
     prompt = data["prompt"].strip()
     cfg = settings(data["settings"])
     cfg.pop("enabled")
-    if not isinstance(history, list) or not 1 <= len(history) <= 500 or any(
-        not isinstance(t, dict) or not all(isinstance(t.get(k), str) for k in ("user", "assistant"))
-        for t in history
-    ):
-        raise ValueError("Choose 1–500 complete turns.")
     result = optimize(prompt, "", history=history, **cfg)
     original = "Recent conversation:\n" + "\n\n".join(map(render, history)) + "\n\n" + prompt
     before = (len(original.encode()) + 3) // 4
@@ -81,6 +81,38 @@ def graph(data):
     return build_graph(sources, options=options)
 
 
+def strategy_request(path, data):
+    source = {k: data[k] for k in ("history", "text") if k in data}
+    if path == "/strategy-search":
+        return strategy.search(source, data["question"], data.get("top", 3), data.get("max_tokens", 600))
+    if path == "/strategy-build":
+        return strategy.build(source, data["parts"], data["budget"], data.get("facts"))
+    options = data.get("planner")
+    if options is None:
+        return dict(strategy.suggest(source, data["budget"]), blocks=strategy.blocks(source))
+    if (not isinstance(options, dict) or not all(isinstance(v, str) for v in options.values())
+            or options.get("provider") not in llm.BASES
+            or not options.get("model", "").strip()):
+        raise ValueError("Choose a provider and model.")
+    provider = options["provider"]
+    if provider != "local" and not options.get("base", llm.BASES[provider]).strip().lower().startswith("https://"):
+        raise ValueError("API planners require HTTPS.")
+    key = options.get("key", "").strip()
+    if not key and provider in llm.KEYS:
+        key = os.getenv(llm.KEYS[provider], "").strip()
+    try:
+        result = strategy.suggest(source, data["budget"], {k: options[k] for k in
+                                  ("provider", "model", "key", "base") if k in options})
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
+        detail = str(exc) if isinstance(exc, (OSError, ValueError)) else "Unexpected reply from the model."
+        if key:
+            detail = detail.replace(key, "[key]")
+        raise ValueError("Planner failed. " + detail) from None
+    if key and key in json.dumps(result, ensure_ascii=False):
+        raise ValueError("Planner returned sensitive content.")
+    return dict(result, blocks=strategy.blocks(source))
+
+
 class MemoryHandler(Handler):
     def handle_request(self):
         host = self.headers.get("Host")
@@ -106,6 +138,8 @@ class MemoryHandler(Handler):
                 if not 0 < size <= 1000000:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
+                if self.path in ("/strategy-suggest", "/strategy-build", "/strategy-search"):
+                    return self.respond(strategy_request(self.path, data))
                 if self.path == "/load-model":
                     launcher.change(data["key"], context=data.get("context", 4096))
                     return self.respond(dict(ok=True))
@@ -124,8 +158,14 @@ class MemoryHandler(Handler):
                         raise ValueError("Select a local model to extract conversation facts.")
                     options = dict(provider="local", model=model)
                     return self.respond(extract_turns(data["turns"], data["first_turn"], options))
+                if self.path == "/graph-context":
+                    options = {k: data[k] for k in ("limit", "quotes", "recent") if k in data}
+                    return self.respond(graph_context.select(data["history"], data["facts"],
+                                                             data["question"], data["level"], **options))
                 if self.path == "/graph-merge":
                     return self.respond(merge_facts(data["facts"]))
+                if self.path == "/reduce":
+                    return self.respond(reduce(validate_history(data["history"]), data["keep"], data.get("limit")))
                 if self.path == "/preview":
                     return self.respond(compare(data))
                 if self.path == "/answer":

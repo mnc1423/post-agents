@@ -1,10 +1,14 @@
 """Optional UI smoke test. Run with python -m tests.memory_browser and Playwright Chromium."""
 import json
+import re
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright, expect
 
-from memory_dashboard import DEMO_FILES, compare, graph, parse
+from conversation_graph import merge_facts
+from graph_context import select
+from preprocessing.reduced_history.agent import reduce
+from memory_dashboard import DEMO_FILES, compare, graph, parse, strategy_request
 
 HTML = Path(__file__).parents[1] / "memory_dashboard.html"
 history = [dict(user=f"City: {i}", assistant=f"Reply {i}") for i in range(1, 9)]
@@ -16,6 +20,8 @@ def respond(route):
     data = route.request.post_data_json
     if not path:
         return route.fulfill(content_type="text/html", body=HTML.read_text())
+    if path.startswith("strategy-"):
+        return route.fulfill(json=strategy_request("/"+path, data))
     if path == "models":
         return route.fulfill(json=["test", "second"])
     if path == "limits":
@@ -26,8 +32,12 @@ def respond(route):
         return route.fulfill(json=parse(DEMO_FILES["/production-migration"].read_text(encoding="utf8")))
     if path == "harbor":
         return route.fulfill(json=history)
+    if path == "reduce":
+        return route.fulfill(json=reduce(data["history"], data["keep"], data.get("limit")))
     if path == "preview":
         return route.fulfill(json=compare(data))
+    if path == "graph-context":
+        return route.fulfill(json=select(**data))
     if path == "graph":
         result = graph(data)
         result["skipped"] = [dict(source="notes.md", record=2, reason="unsupported quote")]
@@ -671,7 +681,7 @@ def conversation_graph_memory(page):
     page.click("#compareLink")
     page.fill("#chunkSize", "5")
     page.click("#evalLink")
-    for mode in ("both", "window", "dict"):
+    for mode in ("both", "window", "dict", "reduce"):
         page.uncheck(f'#strategies input[value="{mode}"]')
     page.check('#strategies input[value="graph"]')
     page.click("#runComparison")
@@ -680,6 +690,39 @@ def conversation_graph_memory(page):
     page.click("#graphLink")
     expect(title).to_contain_text("3 turns per chunk")
     expect(facts).to_contain_text("Replaced in turn 7")
+    page.click("#compareLink")
+    page.fill("#question", "Which city?")
+    page.select_option("#graphLevel", "medium")
+    expect(page.locator("#tailCount")).to_be_hidden()
+    page.click("#build")
+    expect(page.locator("#editor")).to_have_value(re.compile("City: 7"))
+    assert [len(item["turns"]) for item in extracts[-2:]] == [5, 3]
+    built = len(extracts)
+    page.select_option("#graphLevel", "high")
+    expect(page.locator("#editor")).to_have_value(re.compile("City located at"))
+    page.fill("#question", "Which planet?")
+    expect(page.locator("#editor")).to_have_value(re.compile("^Recent conversation:"))
+    page.select_option("#graphLevel", "custom")
+    page.fill("#graphRecent", "0")
+    page.fill("#question", "Which city?")
+    expect(page.locator("#editor")).to_have_value(re.compile("Seoul"))
+    assert len(extracts) == built
+    page.fill("#editor", "My own notes")
+    page.fill("#question", "Which planet?")
+    expect(page.locator("#optimizedText")).to_have_text("My own notes\n\nWhich planet?")
+    page.select_option("#variant", index=0)
+    page.click("#evalLink")
+    with page.expect_request("**/graph-context"):
+        page.click("#all")
+    expect(page.locator("#batchStatus")).to_contain_text("Finished")
+    report = download_json(page, "#saveReport")
+    assert report["memory"]["level"] == "custom" and report["memory"]["questionAware"]
+    page.uncheck('#strategies input[value="graph"]')
+    for level in ("auto", "low", "medium", "high"):
+        page.check(f'#strategies input[value="graph-{level}"]')
+    page.click("#runComparison")
+    expect(page.locator("#comparisonStatus")).to_have_text("Finished")
+    assert len(extracts) == built
     page.click("#compareLink")
     page.select_option("#dataset", "production-migration")
     expect(page.locator("#source")).to_contain_text("Production migration")
@@ -694,7 +737,42 @@ def compare_strategies(page):
     page.route("**/*", respond)
     page.goto("http://localhost:8768/")
     expect(page.locator("#run")).to_be_enabled()
-    expect(page.locator("#cost")).to_contain_text("10 setups · up to 60 model calls")
+    expect(page.locator("#cost")).to_contain_text("14 setups · up to 84 model calls")
+    expect(page.locator("#level")).to_be_hidden()
+    requests = []
+
+    def record(route):
+        requests.append(route.request.post_data_json)
+        respond(route)
+
+    page.route("**/reduce", record)
+    page.select_option("#mode", "reduce")
+    for control in ("budget", "recent", "limit"):
+        expect(page.locator("#"+control)).to_be_disabled()
+    expect(page.locator("#keep")).to_be_hidden()
+    expect(page.locator("#level")).to_have_value("low")
+    for level, keep in (("low", 80), ("medium", 60), ("high", 40), ("auto", "auto")):
+        if level != "low":
+            page.select_option("#level", level)
+        expect(page.locator("#optimizedMeta")).to_contain_text("Auto kept" if level == "auto" else "% kept")
+        assert requests[-1]["keep"] == keep
+    assert requests[-1]["limit"] == 150
+    page.fill("#question", "Another question?")
+    expect(page.locator("#optimizedText")).to_contain_text("Another question?")
+    assert len(requests) == 4
+    page.select_option("#model", "second")
+    expect(page.locator("#optimizedMeta")).to_contain_text("Auto kept")
+    assert requests[-1]["limit"] == 175
+    page.select_option("#model", "test")
+    expect(page.locator("#optimizedMeta")).to_contain_text("Auto kept")
+    assert requests[-1]["limit"] == 150
+    assert len(requests) == 6
+    page.select_option("#level", "custom")
+    expect(page.locator("#keep")).to_be_visible()
+    page.fill("#keep", "100")
+    expect(page.locator("#optimizedMeta")).to_contain_text("100.0% kept")
+    assert page.text_content("#originalText") == page.text_content("#optimizedText") != ""
+    page.select_option("#mode", "both")
     page.select_option("#retention", "all")
     page.select_option("#mode", "tree")
     page.fill("#chunkSize", "4")
@@ -706,6 +784,10 @@ def compare_strategies(page):
     page.click("#datasetPanel summary")
     items = [dict(question="A", expected="Seoul", type="early"),
              dict(question="Later", expected="Seoul", turn=9), dict(question="B", expected="Seoul")]
+    page.fill("#testSet", json.dumps(items[:1]*501))
+    expect(page.locator("#cost")).to_contain_text("1–500")
+    page.fill("#testSet", json.dumps(items[:1]*500))
+    expect(page.locator("#cost")).to_contain_text("12000 model calls")
     page.fill("#testSet", json.dumps(items))
     page.fill("#temperature", "0.4")
     page.select_option("#judge", "second")
@@ -726,18 +808,32 @@ def compare_strategies(page):
         ]""")
 
     before = snapshot()
-    expect(page.locator("#strategies input")).to_have_count(8)
-    expect(page.locator("#strategies :checked")).to_have_count(3)
-    expect(page.locator("#cost")).to_contain_text("8 setups · up to 32 model calls")
+    expect(page.locator("#strategies input")).to_have_count(13)
+    expect(page.locator("#strategies :checked")).to_have_count(4)
+    expect(page.locator("#cost")).to_contain_text("12 setups · up to 48 model calls")
     for invalid in ("", "0", "1.5", "-1", "1, 01", "1,2,3,4,5,6,7"):
         page.fill("#budgets", invalid)
         expect(page.locator("#runComparison")).to_be_disabled()
     page.fill("#budgets", "512, 1024")
+    for invalid in ("", "0", "100", "auto, Auto", "1.5", "5,05", "1,2,3,4,5,6,7"):
+        page.fill("#keepRates", invalid)
+        expect(page.locator("#runComparison")).to_be_disabled()
+    page.uncheck('#strategies input[value="reduce"]')
+    expect(page.locator("#runComparison")).to_be_enabled()
+    page.fill("#keepRates", "AUTO, 40")
+    page.check('#strategies input[value="reduce"]')
+    rates = []
+
+    def reduced(route):
+        rates.append(route.request.post_data_json["keep"])
+        record(route)
+
+    page.route("**/reduce", reduced)
     for mode in ("tree", "graph", "none"):
         page.check(f'#strategies input[value="{mode}"]')
-    # Full + two hybrid + two window + one unbounded dictionary + tree + graph + none.
+    # Full + two hybrid + two window + two reduced + one unbounded dictionary + tree + graph + none.
     # Two question-aware trees of three calls each and three graph chunks.
-    expect(page.locator("#cost")).to_contain_text("9 setups · up to 45 model calls")
+    expect(page.locator("#cost")).to_contain_text("11 setups · up to 53 model calls")
 
     def build(route):
         builds.append(route.request.post_data_json)
@@ -761,27 +857,45 @@ def compare_strategies(page):
     page.route("**/graph-extract", lambda r: r.fulfill(status=400, json=dict(error="Graph failed")))
     page.click("#runComparison")
     expect(page.locator("#comparisonStatus")).to_have_text("Finished")
+    assert rates == ["auto", 40]
+    assert requests[-2]["limit"] == 150 and "limit" not in requests[-1]
+    expect(page.locator("#setupRows")).to_contain_text("Auto (100%)")
+    expect(page.locator("#keepVerdict")).to_contain_text("Auto kept 100%: 0.0 points vs full.")
+    expect(page.locator("#setupRows")).to_contain_text("0.0 pts (-65.3 to 65.3) · 0 lost, 0 gained")
+    expect(page.locator("#keepVerdict")).to_contain_text("40% observed")
+    page.fill("#margin", "8")
+    expect(page.locator("#keepVerdict")).to_contain_text("within 8 points")
     assert len(builds) == 6
-    assert len(answers) == 16 and not any(prompt.endswith("Later") for prompt in answers)
-    assert [p[-1] for p in answers if p.count("City:") == 8 and p.startswith("Recent conversation:")] == ["A", "B"]
+    assert len(answers) == 20 and not any(prompt.endswith("Later") for prompt in answers)
+    assert [p[-1] for p in answers if p.count("City:") == p.count("Reply ") == 8 and p.startswith("Recent conversation:")] == ["A", "B"]*2
     assert answers[-2:] == ["A", "B"]
     assert snapshot() == before and download_json(page, "#saveReport") == report
     data = download_json(page, "#exportComparison")
-    assert data["maxCalls"] == 45 and data["items"] == items
+    assert data["margin"] == 8 and data["verdict"] == page.inner_text("#keepVerdict")
+    assert [s["keep"] for s in data["setups"] if s["mode"] == "reduce"] == rates
+    auto, fixed = [s for s in data["setups"] if s["mode"] == "reduce"]
+    assert auto["reason"] == "short" and auto["keptPercent"] == 100
+    assert 0 < fixed["keptPercent"] <= 40
+    assert data["maxCalls"] == 53 and data["items"] == items
     assert data["sharedQuestions"] == [1] and data["leftOut"] == 2 and data["tokenSource"] == "measured"
     assert data["setups"][-2]["status"] == "Failed" and data["setups"][-2]["buildCalls"] == 1
     assert data["setups"][-3]["buildCalls"] == 6
     expect(page.locator("#setupRows")).to_contain_text("Graph failed")
     for setup in data["setups"]:
         if setup["mode"] != "graph":
-            assert setup["metrics"] == dict(correct=1, total=1, accuracy=100, meanTokens=50, meanSeconds=1)
+            metrics = setup["metrics"]
+            if setup["mode"] != "full":
+                assert metrics["lost"] == metrics["gained"] == metrics["difference"] == 0
+                assert len(metrics["interval"]) == 2
+            assert metrics["correct"] == metrics["total"] == metrics["meanSeconds"] == 1
+            assert metrics["accuracy"] == 100 and metrics["meanTokens"] == 50
     page.set_viewport_size({"width": 390, "height": 844})
-    expect(page.locator("#plot svg[role=img] [tabindex]")).to_have_count(8)
+    expect(page.locator("#plot svg[role=img] [tabindex]")).to_have_count(10)
     page.wait_for_function("document.querySelector('#plot svg').viewBox.baseVal.width < 390")
     assert page.evaluate("""() => {
       const boxes = [...document.querySelectorAll('#plot .pointLabel')].map(t=>t.getBBox())
       const width = document.querySelector('#plot svg').viewBox.baseVal.width
-      return boxes.length === 8 && boxes.every((b,i)=>b.x>=0 && b.x+b.width<=width &&
+      return boxes.length === 10 && boxes.every((b,i)=>b.x>=0 && b.x+b.width<=width &&
         boxes.slice(i+1).every(c=>b.y+b.height<=c.y || c.y+c.height<=b.y || b.x+b.width<=c.x || c.x+c.width<=b.x))
     }""")
     page.locator("#plot [tabindex]").first.focus()
@@ -800,7 +914,7 @@ def compare_strategies(page):
             respond(route)
 
     page.route("**/evaluate", interrupt)
-    for mode in ("both", "window", "dict", "tree", "graph"):
+    for mode in ("both", "window", "dict", "reduce", "tree", "graph"):
         page.uncheck(f'#strategies input[value="{mode}"]')
     with page.expect_request(lambda req: req.url.endswith("/evaluate") and
                              req.post_data_json.get("prompt") == "B"):
@@ -812,6 +926,49 @@ def compare_strategies(page):
     assert data["stopped"] and data["sharedQuestions"] == [1, 3] and data["tokenSource"] == "estimated"
     assert [s["status"] for s in data["setups"]] == ["Finished", "Incomplete"]
     expect(page.locator("#plot [tabindex]")).to_have_count(1)
+    assert not errors, errors
+
+
+def compare_graph_levels(page):
+    """Four graph levels share one graph build, and each selects evidence per question."""
+    errors, extracted, selected = [], [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route("**/*", respond)
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#run")).to_be_enabled()
+
+    def extract(route):
+        turn = route.request.post_data_json["first_turn"]
+        extracted.append(turn)
+        route.fulfill(json=dict(skipped=[], facts=[dict(
+            subject="City", relation="is", object="Seoul", quote="City: Seoul", turn=turn, speaker="user")]))
+
+    def select(route):
+        data = route.request.post_data_json
+        selected.append((data["level"], data["question"]))
+        route.fulfill(json=dict(context="Facts for " + data["level"]))
+
+    page.route("**/graph-extract", extract)
+    page.route("**/graph-context", select)
+    page.route("**/graph-merge", lambda route: route.fulfill(json=merge_facts(route.request.post_data_json["facts"])))
+    page.click("#evalLink")
+    page.click("#datasetPanel summary")
+    page.fill("#testSet", json.dumps([dict(question=q, expected="Seoul") for q in ("A", "B")]))
+    for mode in ("both", "window", "dict", "reduce"):
+        page.uncheck(f'#strategies input[value="{mode}"]')
+    levels = ("auto", "low", "medium", "high")
+    for level in levels:
+        page.check(f'#strategies input[value="graph-{level}"]')
+    # Five setups, two questions, an answer and a grade each, plus three graph chunks once.
+    expect(page.locator("#cost")).to_contain_text("5 setups · up to 23 model calls")
+    page.click("#runComparison")
+    expect(page.locator("#comparisonStatus")).to_have_text("Finished")
+    assert len(extracted) == len(set(extracted)) == 3, extracted
+    assert sorted(selected) == sorted((level, q) for level in levels for q in ("A", "B")), selected
+    setups = download_json(page, "#exportComparison")["setups"]
+    assert [s.get("level") for s in setups] == [None, *levels]
+    assert [s["buildCalls"] for s in setups] == [0, 3, 0, 0, 0]
+    expect(page.locator("#setupRows")).to_contain_text("Knowledge graph · Medium")
     assert not errors, errors
 
 
@@ -914,10 +1071,47 @@ def load_model_context(page):
     assert sent == [dict(key="test", context=8192)]
 
 
+def strategy_builder(page):
+    page.route("**/*", respond)
+    page.set_viewport_size(dict(width=390, height=844))
+    page.goto("http://localhost:8768/")
+    expect(page.locator("#turn")).to_have_value("8")
+    page.click("#strategyLink")
+    page.select_option("#planner", "api")
+    page.fill("#planKey", "test-private-key")
+    expect(page.locator("#planNotice")).to_contain_text("OpenAI")
+    page.select_option("#planner", "")
+    page.click("#suggestPlan")
+    expect(page.locator("#planRows tr")).to_have_count(2)
+    page.select_option("#planRows select >> nth=0", "reduced")
+    page.click("#planSplit")
+    expect(page.locator("#planRows tr")).to_have_count(3)
+    page.click("#planMerge")
+    expect(page.locator("#planRows tr")).to_have_count(2)
+    page.click("#buildPlan")
+    expect(page.locator("#planContext")).to_contain_text("City: 8")
+    page.fill("#planQuery", "City")
+    page.click("#planSearch")
+    expect(page.locator("#planHits")).to_contain_text("Part 1")
+    data = download_json(page, "#exportPlan")
+    assert "test-private-key" not in json.dumps(data)
+    assert len(data["layers"]["archive"]) == 16
+    page.select_option("#planRows select >> nth=0", "archive")
+    expect(page.locator("#planStale")).to_contain_text("out of date")
+    expect(page.locator("#planBuilt")).to_be_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.select_option("#planSource", "doc")
+    expect(page.locator("#planResult")).to_be_hidden()
+    page.fill("#planText", "First paragraph.\n\nAnother paragraph.")
+    page.click("#suggestPlan")
+    page.click("#buildPlan")
+    expect(page.locator("#planContext")).to_contain_text("Another paragraph.")
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        for check in (run, compare_strategies, conversation_graph_memory, conversation_drawing,
+        for check in (strategy_builder, run, compare_strategies, compare_graph_levels, conversation_graph_memory, conversation_drawing,
                       reload_during_load, cancel_from_starting_tab,
                       preserve_edit_during_background_load, load_model_context):
             page = browser.new_page()

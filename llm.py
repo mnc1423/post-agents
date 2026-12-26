@@ -114,6 +114,8 @@ def complete(options, prompt, system="", stats=None):
         payload = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
+        if options.get("planner_temperature") is not None:
+            payload["generationConfig"] = dict(temperature=options["planner_temperature"])
         data = request(options, f"/models/{model}:generateContent", payload)
         candidates = data.get("candidates") or []
         parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
@@ -122,6 +124,8 @@ def complete(options, prompt, system="", stats=None):
         payload = dict(model=model, max_tokens=2048, messages=[{"role":"user","content":prompt}])
         if system:
             payload["system"] = system
+        if options.get("planner_temperature") is not None:
+            payload["temperature"] = options["planner_temperature"]
         data = request(options, "/messages", payload)
         text = "\n".join(p["text"] for p in data.get("content", []) if p.get("type") == "text")
     else:
@@ -133,6 +137,8 @@ def complete(options, prompt, system="", stats=None):
             if type(temperature) not in (int, float) or not 0 <= temperature <= 2:
                 raise ValueError("Temperature must be a number between 0 and 2.")
             payload["temperature"] = temperature
+        if options.get("planner_temperature") is not None:
+            payload["temperature"] = options["planner_temperature"]
         if provider == "local" and options.get("seed") is not None:
             seed = options["seed"]
             if type(seed) is not int or not 0 <= seed < 2**31:

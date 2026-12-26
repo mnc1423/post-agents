@@ -14,6 +14,27 @@ from preprocessing.sliding_window.agent import excerpt, shorten
 
 
 class MemoryDashboardTests(unittest.TestCase):
+    def test_reduce_endpoint(self):
+        turn = dict(user="가", assistant="OK")
+        for history, keep, limit, status in (([turn], 100, None, 200), ([], 80, None, 400),
+                                             ([turn], True, None, 400), ([turn], "auto", 1, 200),
+                                             ([turn], "auto", False, 400), ([turn], 80, 1, 400)):
+            body = json.dumps(dict(history=history, keep=keep, limit=limit)).encode()
+            handler = MemoryHandler.__new__(MemoryHandler)
+            handler.server = Mock(server_port=8768)
+            handler.command, handler.path = "POST", "/reduce"
+            handler.headers = {"Host": "localhost:8768", "X-Editor": "1", "Content-Length": str(len(body))}
+            handler.rfile, handler.respond = io.BytesIO(body), Mock()
+            handler.do_POST()
+            args = handler.respond.call_args.args
+            if status == 200 and limit:
+                self.assertEqual(args[0]["reason"], "limit")
+                self.assertLessEqual(args[0]["after"], limit)
+            elif status == 200:
+                self.assertEqual(args[0]["text"], "User: 가\nAssistant: OK")
+            else:
+                self.assertEqual(args[1], status)
+
     @patch("memory_dashboard.launcher")
     def test_load_model_context(self, launcher):
         for data, context in ((dict(key="test"), 4096), (dict(key="test", context=8192), 8192)):
@@ -76,6 +97,12 @@ class MemoryDashboardTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[0], dict(provider="local", model="test", reject_truncated=True))
         self.assertEqual(post("/graph-merge", dict(facts=facts))[0]["facts"], facts)
         self.assertEqual(post("/graph-merge", dict(facts=[None]))[1], 400)
+        data = dict(history=[dict(user="City: Seoul", assistant="OK")]*7, facts=facts,
+                    level="custom", question="City?", limit=100, recent=0, quotes=False)
+        self.assertEqual(post("/graph-context", data)[0]["context"], "Facts:\nCity is Seoul [t7]")
+        for invalid in (dict(history=[]), dict(facts=[None]), dict(question=""), dict(limit=True),
+                        dict(quotes=1), dict(recent=51), dict(level="other")):
+            self.assertEqual(post("/graph-context", {**data, **invalid})[1], 400)
         request.assert_called_once()
 
     def test_demo(self):

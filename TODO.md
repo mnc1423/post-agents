@@ -1,0 +1,73 @@
+# Todo
+
+## Layered conversation memory
+
+Use separate short-term and long-term memory, kept in sync from one source.
+
+- Short-term: recent turns, word for word (sliding window).
+- Long-term: facts, preferences and decisions (knowledge graph).
+- Archive: the full original conversation, searched when the graph has no good match.
+
+Rules to keep the layers in sync:
+
+- The raw conversation is the source of truth. The graph can always be rebuilt from it.
+- A turn leaves short-term memory only after its facts are saved to long-term memory.
+- The newest statement wins, and the older one is marked as replaced.
+
+Compare it with the keep-rate results at the same token counts.
+
+## Strategy builder
+
+Choose a memory strategy for a new conversation without running a benchmark first.
+Build in this order.
+
+### 1. Archive search and evidence check
+
+- Always keep the full original conversation, so a wrong choice never loses anything.
+- Mark where text was removed.
+- Give the model a `search_archive` tool to use when the reduced text lacks the answer.
+- For names, dates and amounts, ask for a source quote and check in code that it exists.
+  If it does not, retry with more text. A real quote can still be the wrong one.
+
+### 2. Rule-based chooser
+
+| Situation | Strategy |
+|---|---|
+| Fits easily, few questions expected | Full text |
+| Fits, and used for many questions | Full text with prompt caching if available, otherwise Low |
+| Close to the model's limit | Auto and archive search |
+| Far beyond the limit | Recent turns, graph facts and archive search |
+| Medical, legal or financial content | Full text or Low, with source quotes |
+
+### 3. LLM planner
+
+- When saving, label each part of a long conversation for recent turns, the graph, reduced
+  text or the archive. A part can have more than one destination.
+- When answering, choose where to look: recent turns, graph, reduced text, archive, or a
+  calculator for totals and date differences.
+- Check every plan in code. All turns need a destination and the total must fit the budget.
+  Fall back to Auto when a plan is invalid.
+- Keep the planner only if it beats the rule-based chooser at the same token count.
+
+### Measure strategy accuracy
+
+- Let the Evaluation page score a suggested strategy like any other context.
+- Load a benchmark folder, apply each question's own turn cutoff and combine the scores.
+- Compare the rules planner, a local model and an API model as planners with Auto and Low
+  at the same token count.
+- Test archive search on questions whose answer was left out of the prompt.
+
+### Checks during real use
+
+- For about 1–2% of questions, also answer from the full text and compare. Keep more text
+  when the answers disagree too often.
+- Watch for users repeating themselves or correcting the assistant.
+- Ask for consent before storing or reviewing conversations, and let users delete them.
+- Make hosted models optional, since they send conversations to an outside service.
+
+## Find sweet spot
+
+`sweetspot.py` does the search from the command line.
+Still to do: a button in Memory lab, and saving the rate for each model so Auto can use it.
+
+- Measure Knowledge graph Auto, Low, Medium and High on the 100 questions against full text and Reduced original Auto.
