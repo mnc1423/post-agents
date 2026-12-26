@@ -1,0 +1,100 @@
+{"id": "home_move-01", "conversation_id": "home_move", "as_of_turn": 1, "memory_type": "short", "question": "What is the new apartment unit?"}
+{"id": "home_move-02", "conversation_id": "home_move", "as_of_turn": 2, "memory_type": "short", "question": "What are the two initially offered elevator windows?"}
+{"id": "home_move-03", "conversation_id": "home_move", "as_of_turn": 3, "memory_type": "short", "question": "Why is SwiftMove unsuitable?"}
+{"id": "home_move-04", "conversation_id": "home_move", "as_of_turn": 4, "memory_type": "short", "question": "What is the revised Northline base cost?"}
+{"id": "home_move-05", "conversation_id": "home_move", "as_of_turn": 5, "memory_type": "short", "question": "Who will receive the movers while the user is on a call?"}
+{"id": "home_move-06", "conversation_id": "home_move", "as_of_turn": 6, "memory_type": "short", "question": "When is the internet appointment?"}
+{"id": "home_move-07", "conversation_id": "home_move", "as_of_turn": 7, "memory_type": "short", "question": "What is the confirmed condition for fitting the sofa?"}
+{"id": "home_move-08", "conversation_id": "home_move", "as_of_turn": 8, "memory_type": "cross", "question": "How much overtime was charged?"}
+{"id": "home_move-09", "conversation_id": "home_move", "as_of_turn": 9, "memory_type": "short", "question": "Which proposed charge was withdrawn?"}
+{"id": "home_move-10", "conversation_id": "home_move", "as_of_turn": 10, "memory_type": "short", "question": "Was internet installation confirmed completed?"}
+{"id": "home_move-11", "conversation_id": "home_move", "as_of_turn": 8, "memory_type": "long", "question": "What was the initial budget and what was excluded?"}
+{"id": "home_move-12", "conversation_id": "home_move", "as_of_turn": 8, "memory_type": "long", "question": "What is the weekend scheduling preference?"}
+{"id": "home_move-13", "conversation_id": "home_move", "as_of_turn": 8, "memory_type": "long", "question": "Who is Nina and what limitation applies?"}
+{"id": "home_move-14", "conversation_id": "home_move", "as_of_turn": 9, "memory_type": "long", "question": "What was Green Van’s original quote?"}
+{"id": "home_move-15", "conversation_id": "home_move", "as_of_turn": 9, "memory_type": "long", "question": "How much were the boxes and floor protection individually?"}
+{"id": "home_move-16", "conversation_id": "home_move", "as_of_turn": 10, "memory_type": "long", "question": "What was the video call time on moving day?"}
+{"id": "home_move-17", "conversation_id": "home_move", "as_of_turn": 10, "memory_type": "long", "question": "Does Priya have other pets?"}
+{"id": "home_move-18", "conversation_id": "home_move", "as_of_turn": 10, "memory_type": "long", "question": "What is the old-key return deadline?"}
+{"id": "home_move-19", "conversation_id": "home_move", "as_of_turn": 10, "memory_type": "cross", "question": "Reconstruct the final moving spend by line item."}
+{"id": "home_move-20", "conversation_id": "home_move", "as_of_turn": 10, "memory_type": "cross", "question": "How much moving money remains, and does the table sale change it?"}
+{"id": "work_release-01", "conversation_id": "work_release", "as_of_turn": 1, "memory_type": "short", "question": "Which system is outside scope?"}
+{"id": "work_release-02", "conversation_id": "work_release", "as_of_turn": 2, "memory_type": "short", "question": "What is the attachment latency threshold?"}
+{"id": "work_release-03", "conversation_id": "work_release", "as_of_turn": 3, "memory_type": "short", "question": "How many passes are required?"}
+{"id": "work_release-04", "conversation_id": "work_release", "as_of_turn": 4, "memory_type": "short", "question": "Is the keyboard defect resolved at this point?"}
+{"id": "work_release-05", "conversation_id": "work_release", "as_of_turn": 5, "memory_type": "short", "question": "Who can authorize staging reopening?"}
+{"id": "work_release-06", "conversation_id": "work_release", "as_of_turn": 6, "memory_type": "short", "question": "What were the new attachment and search p95 results?"}
+{"id": "work_release-07", "conversation_id": "work_release", "as_of_turn": 7, "memory_type": "cross", "question": "How many more training passes are needed?"}
+{"id": "work_release-08", "conversation_id": "work_release", "as_of_turn": 8, "memory_type": "short", "question": "What was the second rehearsal read-only duration?"}
+{"id": "work_release-09", "conversation_id": "work_release", "as_of_turn": 9, "memory_type": "short", "question": "What is the date of Mara’s signoff?"}
+{"id": "work_release-10", "conversation_id": "work_release", "as_of_turn": 10, "memory_type": "short", "question": "Is production rollout success known?"}
+{"id": "work_release-11", "conversation_id": "work_release", "as_of_turn": 7, "memory_type": "long", "question": "What was the initial peak concurrent agent count?"}
+{"id": "work_release-12", "conversation_id": "work_release", "as_of_turn": 7, "memory_type": "long", "question": "What rule applies to staging data?"}
+{"id": "work_release-13", "conversation_id": "work_release", "as_of_turn": 8, "memory_type": "long", "question": "Who is the QA lead?"}
+{"id": "work_release-14", "conversation_id": "work_release", "as_of_turn": 8, "memory_type": "long", "question": "What were the original training populations by region?"}
+{"id": "work_release-15", "conversation_id": "work_release", "as_of_turn": 9, "memory_type": "long", "question": "What was the initial training spend commitment?"}
+{"id": "work_release-16", "conversation_id": "work_release", "as_of_turn": 9, "memory_type": "long", "question": "Why was the release date changed?"}
+{"id": "work_release-17", "conversation_id": "work_release", "as_of_turn": 9, "memory_type": "long", "question": "Was there an agreed error-rate gate?"}
+{"id": "work_release-18", "conversation_id": "work_release", "as_of_turn": 10, "memory_type": "long", "question": "How much was the vendor rescheduling fee?"}
+{"id": "work_release-19", "conversation_id": "work_release", "as_of_turn": 10, "memory_type": "cross", "question": "Recalculate final commitments and spendable remainder."}
+{"id": "work_release-20", "conversation_id": "work_release", "as_of_turn": 9, "memory_type": "cross", "question": "What were the final training passes by region and overall?"}
+{"id": "family_trip-01", "conversation_id": "family_trip", "as_of_turn": 1, "memory_type": "short", "question": "How many family members are traveling?"}
+{"id": "family_trip-02", "conversation_id": "family_trip", "as_of_turn": 2, "memory_type": "short", "question": "Which property is provisionally recommended, and is step-free access from parking confirmed yet?"}
+{"id": "family_trip-03", "conversation_id": "family_trip", "as_of_turn": 3, "memory_type": "short", "question": "When is the accommodation balance due?"}
+{"id": "family_trip-04", "conversation_id": "family_trip", "as_of_turn": 4, "memory_type": "short", "question": "What is the confirmed aquarium time at this point?"}
+{"id": "family_trip-05", "conversation_id": "family_trip", "as_of_turn": 5, "memory_type": "short", "question": "When is the boat refund cutoff?"}
+{"id": "family_trip-06", "conversation_id": "family_trip", "as_of_turn": 6, "memory_type": "short", "question": "What is the revised departure time?"}
+{"id": "family_trip-07", "conversation_id": "family_trip", "as_of_turn": 7, "memory_type": "short", "question": "What replaced the aquarium?"}
+{"id": "family_trip-08", "conversation_id": "family_trip", "as_of_turn": 8, "memory_type": "short", "question": "What accommodation refund was issued?"}
+{"id": "family_trip-09", "conversation_id": "family_trip", "as_of_turn": 9, "memory_type": "short", "question": "What was the final driving expense?"}
+{"id": "family_trip-10", "conversation_id": "family_trip", "as_of_turn": 10, "memory_type": "short", "question": "Is the recorded spending the complete holiday cost?"}
+{"id": "family_trip-11", "conversation_id": "family_trip", "as_of_turn": 7, "memory_type": "long", "question": "What is Helen’s approximate continuous walking tolerance?"}
+{"id": "family_trip-12", "conversation_id": "family_trip", "as_of_turn": 7, "memory_type": "long", "question": "What food allergy does Bea have?"}
+{"id": "family_trip-13", "conversation_id": "family_trip", "as_of_turn": 8, "memory_type": "long", "question": "What does Jordan dislike about accommodation arrangements?"}
+{"id": "family_trip-14", "conversation_id": "family_trip", "as_of_turn": 8, "memory_type": "long", "question": "What was the mandatory cleaning fee at Tide House?"}
+{"id": "family_trip-15", "conversation_id": "family_trip", "as_of_turn": 8, "memory_type": "long", "question": "What was Harbor Court’s cancellation deadline?"}
+{"id": "family_trip-16", "conversation_id": "family_trip", "as_of_turn": 9, "memory_type": "long", "question": "What was the initial combined train and taxi estimate?"}
+{"id": "family_trip-17", "conversation_id": "family_trip", "as_of_turn": 9, "memory_type": "long", "question": "What interests does Theo have?"}
+{"id": "family_trip-18", "conversation_id": "family_trip", "as_of_turn": 10, "memory_type": "long", "question": "Why was the guided museum tour declined?"}
+{"id": "family_trip-19", "conversation_id": "family_trip", "as_of_turn": 9, "memory_type": "cross", "question": "Calculate actual tracked spending and remaining funds by category."}
+{"id": "family_trip-20", "conversation_id": "family_trip", "as_of_turn": 9, "memory_type": "cross", "question": "Which two prepaid activities were fully refunded and for how much?"}
+{"id": "small_business-01", "conversation_id": "small_business", "as_of_turn": 1, "memory_type": "short", "question": "Who owns supplier relationships?"}
+{"id": "small_business-02", "conversation_id": "small_business", "as_of_turn": 2, "memory_type": "short", "question": "How much is the oven deposit?"}
+{"id": "small_business-03", "conversation_id": "small_business", "as_of_turn": 3, "memory_type": "short", "question": "What is the current committed setup total?"}
+{"id": "small_business-04", "conversation_id": "small_business", "as_of_turn": 4, "memory_type": "short", "question": "What is the revised oven installation date?"}
+{"id": "small_business-05", "conversation_id": "small_business", "as_of_turn": 5, "memory_type": "short", "question": "How many buns does a recipe batch yield?"}
+{"id": "small_business-06", "conversation_id": "small_business", "as_of_turn": 6, "memory_type": "short", "question": "What is the revised bun price?"}
+{"id": "small_business-07", "conversation_id": "small_business", "as_of_turn": 7, "memory_type": "short", "question": "What corrective work was required?"}
+{"id": "small_business-08", "conversation_id": "small_business", "as_of_turn": 8, "memory_type": "short", "question": "When is the announced opening?"}
+{"id": "small_business-09", "conversation_id": "small_business", "as_of_turn": 9, "memory_type": "short", "question": "How many loaves sold on opening day?"}
+{"id": "small_business-10", "conversation_id": "small_business", "as_of_turn": 10, "memory_type": "short", "question": "Are delivery and seating approved?"}
+{"id": "small_business-11", "conversation_id": "small_business", "as_of_turn": 7, "memory_type": "long", "question": "What is the protected reserve?"}
+{"id": "small_business-12", "conversation_id": "small_business", "as_of_turn": 7, "memory_type": "long", "question": "What is excluded from the setup budget?"}
+{"id": "small_business-13", "conversation_id": "small_business", "as_of_turn": 8, "memory_type": "long", "question": "What was the refrigerator quote?"}
+{"id": "small_business-14", "conversation_id": "small_business", "as_of_turn": 8, "memory_type": "long", "question": "What day is the bakery closed?"}
+{"id": "small_business-15", "conversation_id": "small_business", "as_of_turn": 9, "memory_type": "long", "question": "What was the rejected acceleration fee?"}
+{"id": "small_business-16", "conversation_id": "small_business", "as_of_turn": 9, "memory_type": "long", "question": "What is the ingredient cost per bun batch?"}
+{"id": "small_business-17", "conversation_id": "small_business", "as_of_turn": 9, "memory_type": "long", "question": "How long is active labor for one bun batch?"}
+{"id": "small_business-18", "conversation_id": "small_business", "as_of_turn": 10, "memory_type": "long", "question": "What was the original estimated daily croissant volume?"}
+{"id": "small_business-19", "conversation_id": "small_business", "as_of_turn": 9, "memory_type": "cross", "question": "Calculate opening-day revenue using current prices."}
+{"id": "small_business-20", "conversation_id": "small_business", "as_of_turn": 9, "memory_type": "cross", "question": "How much remains available above the reserve after extra packaging?"}
+{"id": "study_plan-01", "conversation_id": "study_plan", "as_of_turn": 1, "memory_type": "short", "question": "What is the regular weekly study capacity?"}
+{"id": "study_plan-02", "conversation_id": "study_plan", "as_of_turn": 2, "memory_type": "short", "question": "What is the official pass threshold?"}
+{"id": "study_plan-03", "conversation_id": "study_plan", "as_of_turn": 3, "memory_type": "short", "question": "What was the baseline overall score?"}
+{"id": "study_plan-04", "conversation_id": "study_plan", "as_of_turn": 4, "memory_type": "short", "question": "What is the adjusted October travel-week capacity?"}
+{"id": "study_plan-05", "conversation_id": "study_plan", "as_of_turn": 5, "memory_type": "short", "question": "What is the new exam date?"}
+{"id": "study_plan-06", "conversation_id": "study_plan", "as_of_turn": 6, "memory_type": "short", "question": "Which domain remains below the personal minimum?"}
+{"id": "study_plan-07", "conversation_id": "study_plan", "as_of_turn": 7, "memory_type": "short", "question": "What materials are allowed in the exam?"}
+{"id": "study_plan-08", "conversation_id": "study_plan", "as_of_turn": 8, "memory_type": "short", "question": "Did the third assessment meet the personal domain thresholds?"}
+{"id": "study_plan-09", "conversation_id": "study_plan", "as_of_turn": 9, "memory_type": "short", "question": "What is the official exam result?"}
+{"id": "study_plan-10", "conversation_id": "study_plan", "as_of_turn": 10, "memory_type": "short", "question": "Has reimbursement been paid?"}
+{"id": "study_plan-11", "conversation_id": "study_plan", "as_of_turn": 7, "memory_type": "long", "question": "Which evenings are normally unavailable?"}
+{"id": "study_plan-12", "conversation_id": "study_plan", "as_of_turn": 7, "memory_type": "long", "question": "What is the preferred learning method?"}
+{"id": "study_plan-13", "conversation_id": "study_plan", "as_of_turn": 8, "memory_type": "long", "question": "What was the question bank price?"}
+{"id": "study_plan-14", "conversation_id": "study_plan", "as_of_turn": 8, "memory_type": "long", "question": "What is the syllabus weight for security and governance?"}
+{"id": "study_plan-15", "conversation_id": "study_plan", "as_of_turn": 9, "memory_type": "long", "question": "Which SQL mistakes were noted in the baseline?"}
+{"id": "study_plan-16", "conversation_id": "study_plan", "as_of_turn": 9, "memory_type": "long", "question": "Why was November 22 canceled?"}
+{"id": "study_plan-17", "conversation_id": "study_plan", "as_of_turn": 9, "memory_type": "long", "question": "How much time remained after the 73 percent mock?"}
+{"id": "study_plan-18", "conversation_id": "study_plan", "as_of_turn": 10, "memory_type": "long", "question": "What was the rejected same-date transfer fee?"}
+{"id": "study_plan-19", "conversation_id": "study_plan", "as_of_turn": 9, "memory_type": "cross", "question": "Compute eventual net cost if the cap is reimbursed."}
+{"id": "study_plan-20", "conversation_id": "study_plan", "as_of_turn": 9, "memory_type": "cross", "question": "Compare baseline, two subsequent mocks and official exam."}

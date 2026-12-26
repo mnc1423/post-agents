@@ -1,0 +1,59 @@
+Turn 01 — User
+I'm preparing for a fictional professional data engineering certification on November 22. I work weekdays 9 to 6 and pick up my daughter on Tuesdays and Thursdays, so those evenings are unavailable. I can study Monday and Wednesday for 75 minutes, Friday for 45 minutes, Saturday for two hours, and Sunday for 90 minutes. I learn better from practice problems than videos. My weakest topics are SQL window functions and distributed-system failure recovery. My employer reimburses up to $450 for exam and study materials, but only after I pass. I have $600 available upfront. Please help me plan without assuming unlimited weekends.
+
+Turn 01 — Agent
+Your normal weekly study capacity is 405 minutes, or 6 hours 45 minutes. Protect Tuesday and Thursday evenings, and favor practice problems with targeted review rather than passive videos. Start with window functions and failure recovery, but measure progress across all syllabus areas. The reimbursement is contingent on passing, so treat your $600 as the current cash limit rather than adding the potential $450 to it. Build a weekly schedule with one mixed review session and short retrieval exercises for earlier material. The November 22 date is the target to work backward from.
+
+Turn 02 — User
+The exam costs $320 and I paid it. A question bank costs $95, a textbook $55, and an optional live workshop $180. I bought the question bank and textbook, but not the workshop. The certification provider has three domains: SQL and data modeling 40 percent, pipelines and reliability 35 percent, and security and governance 25 percent. The pass mark is 75 percent overall, with no official domain minimum. I would like a personal threshold of 70 percent in each domain before sitting the exam.
+
+Turn 02 — Agent
+Paid expenses are $470, leaving $130 of upfront cash. The $180 workshop would exceed that remaining limit by $50 if purchased now. The official rule is 75 percent overall, whereas the 70 percent domain minimum is your personal readiness criterion. Keep them separate in the progress dashboard. Weight mixed practice by the syllabus distribution: SQL/modeling 40 percent, pipelines/reliability 35 percent, security/governance 25 percent. Use the question bank to diagnose errors and the textbook to address specific gaps.
+
+Turn 03 — User
+I took a baseline assessment containing 40 SQL questions, 35 pipelines questions and 25 security questions. I answered 24, 20, and 21 correctly respectively. Several SQL mistakes involved ranking ties and partition boundaries. In reliability I confused retrying an operation with making it idempotent. The security questions felt comfortable, but I don't want to ignore that domain completely. Can you decide how to allocate next week's time?
+
+Turn 03 — Agent
+The baseline is 65/100 overall. Domain scores are SQL 60 percent, pipelines about 57.14 percent, and security 84 percent. Reliability has the largest relative gap to your personal threshold, followed by SQL; security still needs maintenance practice. A reasonable 405-minute allocation is 165 minutes pipelines, 150 minutes SQL, 60 minutes security, and 30 minutes mixed error review. Focus SQL exercises on ties and partition boundaries, and reliability exercises on the distinction between retries and idempotency. Reassess using new questions rather than treating repeated answers as independent evidence.
+
+Turn 04 — User
+My manager asked me to travel for work on October 28 and 29, so that Wednesday session is gone. I can study for 30 minutes on the train on October 28, but not on October 29. I also promised my daughter we'd go to an event Saturday October 31, which removes the two-hour Saturday session. I can add 45 minutes Sunday, but nothing else. Please adjust that week only; I don't want the temporary schedule to overwrite my usual availability.
+
+Turn 04 — Agent
+For that exceptional week, subtract the normal Wednesday 75 minutes and Saturday 120 minutes, then add 30 minutes on the train and 45 minutes on Sunday. Total capacity becomes 285 minutes, or 4 hours 45 minutes. Keep the normal weekly template unchanged. Use train time for review cards or reading error explanations rather than tasks that require a full coding setup. Put longer hands-on exercises into Monday and Sunday. Tuesday and Thursday evenings remain unavailable; the extra Sunday time is specific to this week.
+
+Turn 05 — User
+The provider emailed that my November 22 test center booking was canceled due to renovations. They offered November 29 at the same center for no fee or November 22 at a different center for a $35 transfer fee. I chose November 29, and they sent the confirmation. My employer approved the date change and confirmed that all three items I already bought are eligible for reimbursement if I pass, subject to the $450 cap. I want the extra week to be a review buffer, not an excuse to increase the volume every week.
+
+Turn 05 — Agent
+November 29 is the confirmed exam date and November 22 is historical. There is no transfer fee, so paid eligible expenses remain $470 and upfront cash remaining is $130. If you pass and satisfy the reimbursement process, the maximum is $450, leaving $20 net eligible cost; no reimbursement has been received yet. Preserve the regular 405-minute study week and use the additional week for review, rest, and targeted practice rather than expanding every session. Update the exam calendar and any deadlines tied to it.
+
+Turn 06 — User
+I took a fresh 100-question mock: SQL 30/40, pipelines 23/35, security 20/25. I finished with 12 minutes left. I noticed that I often change a correct answer after overthinking it. In pipelines my recurring errors are checkpoint recovery and duplicate messages. The mock platform provides explanations but doesn't show which answers I changed. I want a practical strategy, not just encouragement.
+
+Turn 06 — Agent
+The mock score is 73 percent overall. SQL is 75 percent, pipelines approximately 65.71 percent, security 80 percent. You are two points below the official overall target and pipelines is below your personal domain threshold. Practice checkpoint/recovery scenarios and duplicate-message handling with explicit assumptions. For answer changes, mark initial uncertainty and record a reason before changing an answer during practice; distinguish new evidence from vague discomfort. Twelve minutes of spare time suggests you have a review window, but avoid converting all remaining time into repeated reconsideration. The platform does not establish how many correct answers you changed.
+
+Turn 07 — User
+A colleague offered to lend me their unused workshop recording, so I didn't buy the $180 workshop. I watched just the 25-minute section on recovery semantics and spent the rest of the session solving problems. My daughter now has a school performance on Friday November 20, so that Friday's 45 minutes are unavailable. Unlike the October travel week, this affects only one session. I can move 30 minutes to Wednesday that week. Also I discovered that the provider allows a simple non-programmable calculator, but no personal notes.
+
+Turn 07 — Agent
+The borrowed recording adds no paid expense. For the week containing November 20, subtract 45 minutes and add 30 to Wednesday, yielding 390 minutes rather than the usual 405. Do not carry the earlier October travel adjustment into this week. Your practice-first approach remains appropriate, with the short video used to address a specific gap. The exam permits a simple non-programmable calculator but no personal notes under the stated rule. Practice under those constraints and avoid relying on a reference sheet during timed mocks.
+
+Turn 08 — User
+My next fresh mock was SQL 33/40, pipelines 27/35, security 19/25. I finished with five minutes remaining. I bought a permitted calculator for $28, but HR says it isn't reimbursable. I also made a mistake in an exercise about deduplication windows after initially getting it right; I recorded the reason and saw that I had misread the time boundary. I want to know if the readiness targets are met and whether to change the final week.
+
+Turn 08 — Agent
+The mock score is 79 percent overall, with SQL 82.5 percent, pipelines about 77.14 percent, and security 76 percent. Both the official overall threshold and your personal domain minima are met on this mock. That is evidence of readiness, not a guarantee of passing. The calculator increases paid cash outlay to $498, leaving $102; eligible expenses remain $470 because HR excludes it. Retain the final week as a review buffer. Focus on reading boundaries carefully, a small set of fresh mixed questions, and sleep and logistics rather than a major increase in volume.
+
+Turn 09 — User
+I sat the exam on November 29 and received an official overall score of 81 percent, marked pass. The report doesn't include domain scores, so don't reuse mock domain results as official results. I submitted the three eligible receipts totaling $470 to HR on December 1. The reimbursement request is pending; HR has not paid anything. I want a summary of the financial outcome both now and if the full eligible cap is paid.
+
+Turn 09 — Agent
+The official outcome is a pass with 81 percent overall. Official domain scores are unavailable. Total cash paid is $498, comprising $470 eligible and $28 non-reimbursable. At present no reimbursement has been received, so actual net outlay remains $498. If HR pays the full $450 cap, eventual net outlay will be $48, consisting of $20 eligible expenses above the cap and the $28 calculator. The request was submitted December 1 and is pending. Keep the receipt submission and eventual payment confirmation separate.
+
+Turn 10 — User
+For my next certification, summarize my stable study preferences, the original and revised date, the temporary schedule changes, and what we learned about my weaknesses. Include the mock trajectory and the actual score, clearly labeled. Also remind me of the reimbursement status without saying that I have already received money.
+
+Turn 10 — Agent
+Your stable plan is 405 minutes per week with Tuesday and Thursday evenings unavailable, practice problems preferred over videos, and targeted review of error explanations. The exam moved from November 22 to November 29 at no fee because the center was being renovated. The October travel/family-event week was reduced to 285 minutes and the November 20 school-performance week to 390; neither alters the regular template. Initial weaknesses included SQL ranking ties and partition boundaries, idempotency, checkpoint recovery, and duplicate messages. Overall assessment results progressed from 65 to 73 to 79 percent; the official exam was 81 percent and passed, with no official domain breakdown. You paid $498, submitted $470 in eligible receipts December 1, and await reimbursement capped at $450.

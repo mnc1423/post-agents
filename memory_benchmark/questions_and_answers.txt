@@ -1,0 +1,499 @@
+001. [home_move | after turn 01 | short]
+Q: What is the new apartment unit?
+A: 4B at Cedar Court.
+Evidence turns: 1
+
+002. [home_move | after turn 02 | short]
+Q: What are the two initially offered elevator windows?
+A: May 3 10 a.m.–noon; May 4 2–4 p.m.
+Evidence turns: 2
+
+003. [home_move | after turn 03 | short]
+Q: Why is SwiftMove unsuitable?
+A: Its 26-foot truck exceeds the less-than-24-foot restriction.
+Evidence turns: 2, 3
+
+004. [home_move | after turn 04 | short]
+Q: What is the revised Northline base cost?
+A: $1,600.
+Evidence turns: 3, 4
+
+005. [home_move | after turn 05 | short]
+Q: Who will receive the movers while the user is on a call?
+A: Alex.
+Evidence turns: 5
+
+006. [home_move | after turn 06 | short]
+Q: When is the internet appointment?
+A: May 6, 10 a.m.–noon.
+Evidence turns: 6
+
+007. [home_move | after turn 07 | short]
+Q: What is the confirmed condition for fitting the sofa?
+A: Remove its legs.
+Evidence turns: 7
+
+008. [home_move | after turn 08 | cross]
+Q: How much overtime was charged?
+A: $90.
+Evidence turns: 3, 8
+
+009. [home_move | after turn 09 | short]
+Q: Which proposed charge was withdrawn?
+A: $180 for a missing mailbox key.
+Evidence turns: 9
+
+010. [home_move | after turn 10 | short]
+Q: Was internet installation confirmed completed?
+A: No; only the appointment was confirmed.
+Evidence turns: 10
+
+011. [home_move | after turn 08 | long]
+Q: What was the initial budget and what was excluded?
+A: $3,800, excluding the already-paid security deposit.
+Evidence turns: 1
+
+012. [home_move | after turn 08 | long]
+Q: What is the weekend scheduling preference?
+A: No appointments before 10 a.m.
+Evidence turns: 1
+
+013. [home_move | after turn 08 | long]
+Q: Who is Nina and what limitation applies?
+A: The user’s sister; she cannot lift heavy items because of a wrist injury.
+Evidence turns: 2
+
+014. [home_move | after turn 09 | long]
+Q: What was Green Van’s original quote?
+A: $1,620.
+Evidence turns: 3
+
+015. [home_move | after turn 09 | long]
+Q: How much were the boxes and floor protection individually?
+A: $176 and $44.
+Evidence turns: 4
+
+016. [home_move | after turn 10 | long]
+Q: What was the video call time on moving day?
+A: May 4, 1–1:45 p.m.
+Evidence turns: 5
+
+017. [home_move | after turn 10 | long]
+Q: Does Priya have other pets?
+A: No.
+Evidence turns: 5
+
+018. [home_move | after turn 10 | long]
+Q: What is the old-key return deadline?
+A: Noon May 12.
+Evidence turns: 1
+
+019. [home_move | after turn 10 | cross]
+Q: Reconstruct the final moving spend by line item.
+A: $1,600 base + $85 artwork + $90 overtime + $160 tips + $80 net elevator + $176 boxes + $44 floor protection + $310 cleaning + $75 repair = $2,620.
+Evidence turns: 4, 6, 8, 9
+
+020. [home_move | after turn 10 | cross]
+Q: How much moving money remains, and does the table sale change it?
+A: $1,180 remains; the $240 sale goes to a separate furniture fund.
+Evidence turns: 1, 7, 8, 9
+
+021. [work_release | after turn 01 | short]
+Q: Which system is outside scope?
+A: The customer-facing website.
+Evidence turns: 1
+
+022. [work_release | after turn 02 | short]
+Q: What is the attachment latency threshold?
+A: p95 below 2 seconds at 500 concurrent agents.
+Evidence turns: 2
+
+023. [work_release | after turn 03 | short]
+Q: How many passes are required?
+A: 247 of 260.
+Evidence turns: 3
+
+024. [work_release | after turn 04 | short]
+Q: Is the keyboard defect resolved at this point?
+A: No; implementation and retest are pending.
+Evidence turns: 4
+
+025. [work_release | after turn 05 | short]
+Q: Who can authorize staging reopening?
+A: Suri, the privacy lead.
+Evidence turns: 5
+
+026. [work_release | after turn 06 | short]
+Q: What were the new attachment and search p95 results?
+A: 1.72 and 1.08 seconds, respectively.
+Evidence turns: 6
+
+027. [work_release | after turn 07 | cross]
+Q: How many more training passes are needed?
+A: Three.
+Evidence turns: 3, 7
+
+028. [work_release | after turn 08 | short]
+Q: What was the second rehearsal read-only duration?
+A: 11 minutes.
+Evidence turns: 8
+
+029. [work_release | after turn 09 | short]
+Q: What is the date of Mara’s signoff?
+A: June 24.
+Evidence turns: 9
+
+030. [work_release | after turn 10 | short]
+Q: Is production rollout success known?
+A: No.
+Evidence turns: 10
+
+031. [work_release | after turn 07 | long]
+Q: What was the initial peak concurrent agent count?
+A: 340.
+Evidence turns: 2
+
+032. [work_release | after turn 07 | long]
+Q: What rule applies to staging data?
+A: Synthetic records only; no real customer records.
+Evidence turns: 1
+
+033. [work_release | after turn 08 | long]
+Q: Who is the QA lead?
+A: Lian.
+Evidence turns: 2
+
+034. [work_release | after turn 08 | long]
+Q: What were the original training populations by region?
+A: Dublin 80, Toronto 120, Singapore 60.
+Evidence turns: 3
+
+035. [work_release | after turn 09 | long]
+Q: What was the initial training spend commitment?
+A: $6,200.
+Evidence turns: 3
+
+036. [work_release | after turn 09 | long]
+Q: Why was the release date changed?
+A: Toronto’s billing cycle.
+Evidence turns: 4
+
+037. [work_release | after turn 09 | long]
+Q: Was there an agreed error-rate gate?
+A: No.
+Evidence turns: 5
+
+038. [work_release | after turn 10 | long]
+Q: How much was the vendor rescheduling fee?
+A: $900.
+Evidence turns: 4
+
+039. [work_release | after turn 10 | cross]
+Q: Recalculate final commitments and spendable remainder.
+A: $8,400 + $6,200 + $3,600 + $11,000 + $900 + $2,700 + $1,250 = $34,050; $42,000 − $34,050 − $4,000 = $3,950 available.
+Evidence turns: 1, 3, 4, 6, 9
+
+040. [work_release | after turn 09 | cross]
+Q: What were the final training passes by region and overall?
+A: Dublin 78, Toronto 114, Singapore 57; total 249/260 (95.77%).
+Evidence turns: 3, 7, 8
+
+041. [family_trip | after turn 01 | short]
+Q: How many family members are traveling?
+A: Five.
+Evidence turns: 1
+
+042. [family_trip | after turn 02 | short]
+Q: Which property is provisionally recommended, and is step-free access from parking confirmed yet?
+A: Harbor Court; step-free access from parking is not yet confirmed.
+Evidence turns: 2
+
+043. [family_trip | after turn 03 | short]
+Q: When is the accommodation balance due?
+A: October 1.
+Evidence turns: 3
+
+044. [family_trip | after turn 04 | short]
+Q: What is the confirmed aquarium time at this point?
+A: October 15 at 10:30 a.m.
+Evidence turns: 4
+
+045. [family_trip | after turn 05 | short]
+Q: When is the boat refund cutoff?
+A: October 16 at 2 p.m.
+Evidence turns: 5
+
+046. [family_trip | after turn 06 | short]
+Q: What is the revised departure time?
+A: October 14 at 12:30 p.m.
+Evidence turns: 6
+
+047. [family_trip | after turn 07 | short]
+Q: What replaced the aquarium?
+A: Wildlife education center, October 15 at 11 a.m., $70.
+Evidence turns: 7
+
+048. [family_trip | after turn 08 | short]
+Q: What accommodation refund was issued?
+A: $90.
+Evidence turns: 8
+
+049. [family_trip | after turn 09 | short]
+Q: What was the final driving expense?
+A: $178.
+Evidence turns: 9
+
+050. [family_trip | after turn 10 | short]
+Q: Is the recorded spending the complete holiday cost?
+A: No; groceries and other untracked expenses are excluded.
+Evidence turns: 10
+
+051. [family_trip | after turn 07 | long]
+Q: What is Helen’s approximate continuous walking tolerance?
+A: 20 minutes before a rest.
+Evidence turns: 1
+
+052. [family_trip | after turn 07 | long]
+Q: What food allergy does Bea have?
+A: Severe peanut allergy.
+Evidence turns: 1
+
+053. [family_trip | after turn 08 | long]
+Q: What does Jordan dislike about accommodation arrangements?
+A: Changing hotels mid-trip.
+Evidence turns: 1
+
+054. [family_trip | after turn 08 | long]
+Q: What was the mandatory cleaning fee at Tide House?
+A: $180.
+Evidence turns: 2
+
+055. [family_trip | after turn 08 | long]
+Q: What was Harbor Court’s cancellation deadline?
+A: September 28.
+Evidence turns: 2
+
+056. [family_trip | after turn 09 | long]
+Q: What was the initial combined train and taxi estimate?
+A: $355 ($245 + $110).
+Evidence turns: 3
+
+057. [family_trip | after turn 09 | long]
+Q: What interests does Theo have?
+A: Ships.
+Evidence turns: 4
+
+058. [family_trip | after turn 10 | long]
+Q: Why was the guided museum tour declined?
+A: It involved 45 minutes without seating.
+Evidence turns: 5
+
+059. [family_trip | after turn 09 | cross]
+Q: Calculate actual tracked spending and remaining funds by category.
+A: Accommodation $1,230, remaining $170; transport/activities $334, remaining $566.
+Evidence turns: 1, 3, 7, 8, 9
+
+060. [family_trip | after turn 09 | cross]
+Q: Which two prepaid activities were fully refunded and for how much?
+A: Aquarium $135 and boat $210, total $345.
+Evidence turns: 4, 5, 7, 9
+
+061. [small_business | after turn 01 | short]
+Q: Who owns supplier relationships?
+A: Sam.
+Evidence turns: 1
+
+062. [small_business | after turn 02 | short]
+Q: How much is the oven deposit?
+A: $3,280.
+Evidence turns: 2
+
+063. [small_business | after turn 03 | short]
+Q: What is the current committed setup total?
+A: $17,340.
+Evidence turns: 3
+
+064. [small_business | after turn 04 | short]
+Q: What is the revised oven installation date?
+A: March 11.
+Evidence turns: 4
+
+065. [small_business | after turn 05 | short]
+Q: How many buns does a recipe batch yield?
+A: 24.
+Evidence turns: 5
+
+066. [small_business | after turn 06 | short]
+Q: What is the revised bun price?
+A: $3.75.
+Evidence turns: 6
+
+067. [small_business | after turn 07 | short]
+Q: What corrective work was required?
+A: A splash guard and clearer handwashing sign.
+Evidence turns: 7
+
+068. [small_business | after turn 08 | short]
+Q: When is the announced opening?
+A: March 24.
+Evidence turns: 8
+
+069. [small_business | after turn 09 | short]
+Q: How many loaves sold on opening day?
+A: 19.
+Evidence turns: 9
+
+070. [small_business | after turn 10 | short]
+Q: Are delivery and seating approved?
+A: No; takeaway only remains the scope.
+Evidence turns: 10
+
+071. [small_business | after turn 07 | long]
+Q: What is the protected reserve?
+A: $3,000.
+Evidence turns: 1
+
+072. [small_business | after turn 07 | long]
+Q: What is excluded from the setup budget?
+A: Rent and security deposit.
+Evidence turns: 1
+
+073. [small_business | after turn 08 | long]
+Q: What was the refrigerator quote?
+A: $3,150.
+Evidence turns: 2
+
+074. [small_business | after turn 08 | long]
+Q: What day is the bakery closed?
+A: Mondays.
+Evidence turns: 1
+
+075. [small_business | after turn 09 | long]
+Q: What was the rejected acceleration fee?
+A: $480.
+Evidence turns: 4
+
+076. [small_business | after turn 09 | long]
+Q: What is the ingredient cost per bun batch?
+A: $18.
+Evidence turns: 5
+
+077. [small_business | after turn 09 | long]
+Q: How long is active labor for one bun batch?
+A: 35 minutes.
+Evidence turns: 5
+
+078. [small_business | after turn 10 | long]
+Q: What was the original estimated daily croissant volume?
+A: 60.
+Evidence turns: 5
+
+079. [small_business | after turn 09 | cross]
+Q: Calculate opening-day revenue using current prices.
+A: 68 × $3.75 + 37 × $4 + 19 × $6.50 = $526.50.
+Evidence turns: 6, 9
+
+080. [small_business | after turn 09 | cross]
+Q: How much remains available above the reserve after extra packaging?
+A: $24,000 − $19,795 − $3,000 = $1,205.
+Evidence turns: 1, 3, 6, 7, 8, 9
+
+081. [study_plan | after turn 01 | short]
+Q: What is the regular weekly study capacity?
+A: 405 minutes (6 hours 45 minutes).
+Evidence turns: 1
+
+082. [study_plan | after turn 02 | short]
+Q: What is the official pass threshold?
+A: 75 percent overall.
+Evidence turns: 2
+
+083. [study_plan | after turn 03 | short]
+Q: What was the baseline overall score?
+A: 65 percent.
+Evidence turns: 3
+
+084. [study_plan | after turn 04 | short]
+Q: What is the adjusted October travel-week capacity?
+A: 285 minutes.
+Evidence turns: 4
+
+085. [study_plan | after turn 05 | short]
+Q: What is the new exam date?
+A: November 29.
+Evidence turns: 5
+
+086. [study_plan | after turn 06 | short]
+Q: Which domain remains below the personal minimum?
+A: Pipelines and reliability (23/35, about 65.71%).
+Evidence turns: 6
+
+087. [study_plan | after turn 07 | short]
+Q: What materials are allowed in the exam?
+A: A simple non-programmable calculator; no personal notes.
+Evidence turns: 7
+
+088. [study_plan | after turn 08 | short]
+Q: Did the third assessment meet the personal domain thresholds?
+A: Yes; all three were at least 70 percent.
+Evidence turns: 8
+
+089. [study_plan | after turn 09 | short]
+Q: What is the official exam result?
+A: 81 percent overall, pass.
+Evidence turns: 9
+
+090. [study_plan | after turn 10 | short]
+Q: Has reimbursement been paid?
+A: No, pending.
+Evidence turns: 10
+
+091. [study_plan | after turn 07 | long]
+Q: Which evenings are normally unavailable?
+A: Tuesday and Thursday.
+Evidence turns: 1
+
+092. [study_plan | after turn 07 | long]
+Q: What is the preferred learning method?
+A: Practice problems rather than videos.
+Evidence turns: 1
+
+093. [study_plan | after turn 08 | long]
+Q: What was the question bank price?
+A: $95.
+Evidence turns: 2
+
+094. [study_plan | after turn 08 | long]
+Q: What is the syllabus weight for security and governance?
+A: 25 percent.
+Evidence turns: 2
+
+095. [study_plan | after turn 09 | long]
+Q: Which SQL mistakes were noted in the baseline?
+A: Ranking ties and partition boundaries.
+Evidence turns: 3
+
+096. [study_plan | after turn 09 | long]
+Q: Why was November 22 canceled?
+A: Test center renovations.
+Evidence turns: 5
+
+097. [study_plan | after turn 09 | long]
+Q: How much time remained after the 73 percent mock?
+A: 12 minutes.
+Evidence turns: 6
+
+098. [study_plan | after turn 10 | long]
+Q: What was the rejected same-date transfer fee?
+A: $35.
+Evidence turns: 5
+
+099. [study_plan | after turn 09 | cross]
+Q: Compute eventual net cost if the cap is reimbursed.
+A: $320 + $95 + $55 + $28 − $450 = $48.
+Evidence turns: 2, 5, 8, 9
+
+100. [study_plan | after turn 09 | cross]
+Q: Compare baseline, two subsequent mocks and official exam.
+A: 65%, 73%, 79% on assessments; 81% official, pass; official domain scores unavailable.
+Evidence turns: 3, 6, 8, 9

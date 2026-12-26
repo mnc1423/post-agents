@@ -1,0 +1,59 @@
+Turn 01 — User
+I manage operations at a subscription software company called FernDesk. We are replacing the internal support portal, not the customer-facing website. The target release is June 18. Our three support regions are Dublin, Toronto, and Singapore. The current portal stores tickets and attachments, and some tickets contain customer personal information. My rule is that no real customer records may enter staging; synthetic records only. Our operations sponsor is Mara, and the engineering owner is Dev. We have $42,000 approved for this project, excluding salaries. I need a release plan that does not confuse training completion with actual readiness.
+
+Turn 01 — Agent
+Use separate gates for technical readiness, operational readiness, security approval, and launch authorization. The June 18 date is a target, not evidence that those gates have passed. Keep the customer-facing website outside scope. Staging must contain synthetic records only, including attachments and logs. Mara should own the operations decision and Dev the engineering evidence. The approved non-salary budget is $42,000. Include region-specific support coverage and verify that staff can actually execute core workflows rather than simply recording attendance at training.
+
+Turn 02 — User
+We measured the old portal during a normal week: 95th-percentile ticket search latency was 1.8 seconds, attachment opening was 2.4 seconds, and the peak was 340 concurrent agents. The new portal must support 500 concurrent agents with search p95 under 1.2 seconds and attachment p95 under 2 seconds. We agreed on a maximum of 15 minutes of read-only operation during cutover. The vendor offered a test package for $8,400, but the quote expires June 4. Our QA lead, Lian, wants to use anonymized production extracts instead of synthetic data because the ticket lengths are realistic.
+
+Turn 02 — Agent
+Record the baseline separately from the acceptance thresholds. The load target is 500 concurrent agents; search p95 must be below 1.2 seconds, attachment p95 below 2 seconds, and read-only cutover cannot exceed 15 minutes. Lian's proposal does not automatically meet the synthetic-only rule: anonymization is not the same as generating synthetic records. Create representative distributions of ticket lengths and attachments without copying customer text. The $8,400 vendor package is a quote expiring June 4, not a commitment yet. Ask Dev to validate test coverage before purchasing.
+
+Turn 03 — User
+Mara approved the vendor test package on June 2 and we signed the $8,400 order. We also committed $6,200 for regional training, $3,600 for accessibility review, and $11,000 for migration consulting. The training plan has 80 Dublin agents, 120 Toronto agents, and 60 Singapore agents. Each person must pass a five-task practical exercise; merely joining the meeting is not sufficient. The pass threshold is four out of five, but failure on the privacy task is an automatic fail. We are aiming for 95 percent of scheduled agents to pass before go-live.
+
+Turn 03 — Agent
+The commitments total $29,200, leaving $12,800 of the approved budget. The scheduled training population is 260, so 247 agents must pass to achieve 95 percent. Each pass requires at least four successful tasks and a successful privacy task. Treat the privacy task as a mandatory gate regardless of total score. Track attempts and final passes by region rather than attendance alone. The migration consultant and accessibility reviewer should provide written deliverables and acceptance criteria, because paid invoices do not themselves demonstrate readiness.
+
+Turn 04 — User
+The Toronto support manager has requested that we move the launch to June 25 because of a billing cycle. Mara agreed; June 18 should now be treated as obsolete. The vendor can move the performance test for a $900 fee, which we accepted. Our accessibility reviewer found that the ticket priority dropdown is unusable with a keyboard. Dev estimates two days to fix it. The reviewer's retest is included in the existing fee. Please update the timeline and budget without treating the accessibility problem as resolved.
+
+Turn 04 — Agent
+June 25 is the current target and June 18 is historical. Add the accepted $900 rescheduling fee to commitments, producing $30,100 committed and $11,900 remaining. The keyboard issue remains open until Dev implements a fix and the reviewer confirms it through retesting. No additional retest expense is recorded. Build the new schedule backward from June 25 and protect time for validation and operational signoff. Toronto's billing cycle is the reason for the revised date, not a performance-test failure.
+
+Turn 05 — User
+We ran the first performance test at 500 concurrent agents. Search p95 was 1.05 seconds, attachment p95 2.3 seconds. Error rate was 0.2 percent, but we never set an error-rate gate, so please don't invent one. Dev traced the attachment delay to synchronous metadata reads and wants to add caching. The privacy team also reported that synthetic test attachments accidentally included a single real customer email pasted by a tester. We removed the file and opened an incident. The privacy lead, Suri, says staging access stays frozen until she signs off.
+
+Turn 05 — Agent
+Search meets the agreed threshold, while attachment latency fails the 2-second threshold. The error rate is an observation, not an established pass/fail criterion. The staging data incident also violates the synthetic-only policy, and access remains frozen until Suri authorizes reopening. Removing the file is necessary but does not replace incident review, including checking whether copies exist in logs or backups. Dev can design and review the cache change without using the frozen environment. A retest must demonstrate the attachment improvement once authorized access resumes.
+
+Turn 06 — User
+Suri signed off after the investigation and approved staging reopening on June 12. The incident report says no other copies were identified in the inspected systems. Please use that wording rather than claiming it was mathematically impossible for another copy to exist. The cache fix was tested afterward: search p95 1.08 seconds, attachment p95 1.72 seconds at 500 concurrent agents. Accessibility retest passed on June 13. The migration consultant proposed an extra $2,700 rehearsal; Mara approved it. I want an updated readiness summary.
+
+Turn 06 — Agent
+Both measured performance thresholds now pass at the required concurrency, and accessibility retesting passed. Staging reopened on June 12 with Suri's approval; the investigation identified no other copies in the inspected systems, which is a bounded finding. Add the $2,700 rehearsal to financial commitments for $32,800 total and $9,200 remaining. The outstanding readiness evidence includes the practical training pass count, a successful cutover rehearsal, and launch authorization. The earlier failed attachment result remains historical evidence, not the current status.
+
+Turn 07 — User
+Training results came in: Dublin 77 of 80, Toronto 112 of 120, Singapore 55 of 60. These are verified passes using the full rule, not attendance. Seven of the failures were specifically privacy-task failures. Lian proposed allowing those seven to count because they scored four out of five overall, but I refused. We have arranged one retest session. Separately the first migration rehearsal stayed read-only for 19 minutes because of a slow index update. Dev wants to prebuild the index for the next rehearsal.
+
+Turn 07 — Agent
+The initial pass count is 244 of 260, approximately 93.85 percent, so it is three passes short of the required 247. The seven privacy-task failures must remain failures until they pass a valid retest; four out of five alone does not override the mandatory privacy criterion. The 19-minute read-only rehearsal exceeds the 15-minute maximum by four minutes. Prebuilding the index may help, but only a measured rehearsal can establish that the new method meets the limit. Both training and cutover gates remain open.
+
+Turn 08 — User
+Retesting produced five additional unique passes: two Toronto, two Singapore, and one Dublin. Three of the five had originally failed the privacy task. The next rehearsal took 11 minutes of read-only time. Dev has signed the engineering checklist, and Suri has signed the privacy checklist. Mara has not yet signed the release decision because she wants an on-call roster. The regional leads nominated Ellis in Dublin, Rowan in Toronto, and Jia in Singapore. Each must be reachable during the first local business day after launch.
+
+Turn 08 — Agent
+The verified pass count is now 249 of 260, about 95.77 percent, so the training gate passes. Region totals are Dublin 78, Toronto 114, and Singapore 57. The 11-minute rehearsal meets the cutover limit. Dev and Suri have signed their respective checklists, but Mara's launch authorization remains outstanding. Create a roster with Ellis, Rowan, and Jia covering the first local business day and obtain explicit acceptance of their shifts. Do not represent nominations as confirmed availability until the leads acknowledge them.
+
+Turn 09 — User
+All three leads accepted their shifts in writing. Mara signed the launch decision on June 24. We spent another $1,250 on temporary support coverage with her approval. One more change: finance has asked that $4,000 of the remaining approved budget be kept unavailable for new purchases until the post-release review. It is a reserve, not an expense. The release is still scheduled for June 25. Can you give me the final authorization and financial picture?
+
+Turn 09 — Agent
+The stated launch gates have passed and Mara authorized release on June 24; the launch itself is still scheduled, not completed. Add $1,250 to commitments for $34,050. The remaining approved budget is $7,950, of which $4,000 is reserved. That leaves $3,950 available for new commitments under the current finance restriction. The reserve is not a paid expense or additional commitment. All three regional leads have accepted coverage in writing.
+
+Turn 10 — User
+We are preparing the handover for a colleague who only knows that the date moved. Summarize the original scope, the old and current acceptance figures, the reasons for schedule changes, the people who own the gates, and the exact financial position. Also tell them whether we know that the release succeeded in production. Do not confuse the rehearsal with an actual rollout.
+
+Turn 10 — Agent
+FernDesk is replacing its internal support portal, not its customer-facing website. The launch moved from June 18 to June 25 because of Toronto's billing cycle. Baseline search and attachment p95 were 1.8 and 2.4 seconds at a system with 340 peak concurrent agents; current acceptance is search below 1.2 and attachment below 2 seconds at 500, with at most 15 minutes read-only. Final test results were 1.08 and 1.72 seconds; the final rehearsal was 11 minutes. Training passed at 249 of 260 under the mandatory privacy-task rule. Dev owns engineering, Suri privacy, and Mara operations authorization, which she signed June 24. The $42,000 budget has $34,050 committed, $7,950 remaining, $4,000 reserved, and $3,950 available. Production release success has not been reported.
