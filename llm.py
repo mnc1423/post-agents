@@ -160,6 +160,13 @@ def complete(options, prompt, system="", stats=None):
             raise ValueError("No completion returned.")
         if (provider == "local" and (options.get("reject_truncated") or "max_tokens" in options)
                 and choices[0].get("finish_reason") == "length"):
+            if options.get("answer_limit"):
+                limit = options["max_tokens"]
+                used = usage.get("completion_tokens") if isinstance(usage, dict) else None
+                if type(used) is not int:
+                    raise ValueError(f"The model truncated its response at the {limit}-token answer limit or the context window limit.")
+                if used >= limit:
+                    raise ValueError(f"The answer reached the {limit}-token limit.")
             raise ValueError("The model truncated its response. Shorten the input, use a larger context window, "
                              "or increase the output limit if one is set.")
         message = choices[0]["message"]

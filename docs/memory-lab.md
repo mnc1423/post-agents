@@ -13,6 +13,7 @@ alternating `Turn 01 — User` and `Turn 01 — Agent` headings on separate line
 Choose the last turn to include and enter a question. The original uses all
 pairs through that turn. The optimized version uses the selected memory settings.
 **Reduced original** measures the share kept in UTF-8 bytes, including speaker labels.
+Each selected unit keeps the preceding standalone date or time line, with both counting toward the byte cap.
 
 | Compression | Original kept |
 | --- | --- |
@@ -314,3 +315,5 @@ Use 100 or more questions, and a grader that is not the model being tested.
 Use `--running` for the model already loaded on the local endpoint, or `--provider api`, `gemini` or
 `claude` with the key in the environment. Cloud providers receive the conversations and may charge
 for every question. Results, including the answers, are saved in `sweetspot-results.json`.
+
+**Answer limit (tokens)** defaults to 1,000 and accepts whole numbers from 1 to 32,768 for Compare answers, Run all questions and Compare strategies. An answer that reaches the limit counts as an error and the batch continues.

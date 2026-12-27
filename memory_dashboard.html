@@ -233,6 +233,7 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <div class="actions">
 <label>Runs per question <input id="runs" type="number" min="1" max="10" value="1" required></label>
 <label>Answer temperature <input id="temperature" type="number" min="0" max="2" step="0.1" value="0" required></label>
+<label>Answer limit (tokens) <input id="answerLimit" type="number" min="1" max="32768" step="1" value="1000" required></label>
 <small id="runsHint"></small></div>
 <p class="warning" role="status" id="batchFit"></p>
 <div class="actions"><button class="primary" id="all">Run all questions</button><button id="stop" hidden>Stop</button>
@@ -1866,7 +1867,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
   const maxCalls=builds+2*eligible.length*setups.length
   return {items,turn,eligible,setups,maxCalls,source:$('source').textContent,model:$('model').value,
-   judge:judgeModel(),temperature:Number($('temperature').value),recent:Number($('recent').value),
+   judge:judgeModel(),temperature:Number($('temperature').value),max_tokens:Number($('answerLimit').value),recent:Number($('recent').value),
    retention:$('retention').value,summaryTokens:Number($('limit').value)}
  }
  function updateCost(){
@@ -1877,12 +1878,13 @@ document.addEventListener('DOMContentLoaded',()=>{
    const {setups,maxCalls,eligible,model}=comparisonPlan()
    $('cost').textContent=setups.length+' setups · up to '+maxCalls+' model calls including builds and grading'
    const issue=!$('margin').checkValidity()?'Check the allowed accuracy drop':!eligible.length?'No questions through this cutoff':!model?'Select an answer model':
-    !$('temperature').validity.valid?'Check the answer temperature':''
+    !$('temperature').validity.valid?'Check the answer temperature':!$('answerLimit').validity.valid?'Check the answer limit':''
    if(issue)$('cost').textContent+=' · '+issue
    run.disabled=!!issue
   }catch(e){$('cost').textContent=e.message}
  }
  $('comparison').oninput=updateCost
+ $('answerLimit').addEventListener('input',updateCost)
  $('temperature').addEventListener('input',updateCost)
  refreshCost=updateCost
  updateCost()
@@ -1920,7 +1922,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     result.emptyMemory=noMemoryKept(prompt.slice(0,-suffix.length),s.mode)
     result.estimatedTokens=estimateTokens(prompt)
     progress.textContent=s.name+(s.keep?' · '+rateLabel(s):s.budget?' · '+s.budget:'')+' · '+s.answers.length+' of '+eligible.length
-    Object.assign(result,await ask('answer',{prompt,answer_temperature:temperature,seed:1}))
+    Object.assign(result,await ask('answer',{prompt,answer_temperature:temperature,max_tokens:comparison.max_tokens,seed:1}))
     if(!halt)Object.assign(result,await grade('grade',{question,expected,answer:result.answer}))
    }catch(e){
     result.error=e.message
@@ -2171,6 +2173,8 @@ document.addEventListener('DOMContentLoaded',()=>{
    const items=dataset($('testSet').value)
    if(!$('runs').checkValidity())throw Error('Choose 1–10 runs per question.')
    if(!$('temperature').checkValidity())throw Error('Choose a temperature from 0 to 2 in steps of 0.1.')
+   if(!$('answerLimit').checkValidity())throw Error('Choose a whole answer limit from 1 to 32768 tokens.')
+   const max_tokens=Number($('answerLimit').value)
    const runs=Number($('runs').value),temperature=Number($('temperature').value)
    $('regrade').hidden=true
    $('saveReport').hidden=true
@@ -2179,7 +2183,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    snapshot={version:1,source:ctx.name,turn:ctx.turn,model:llm.model,questionAware,contexts:[]}
    const byText=new Map()
    report={source:ctx.name,provider:llm.provider,model:llm.model,judge,runs,total:items.length*runs,
-    settings:{temperature,order:'alternating'},rows:[]}
+    settings:{temperature,max_tokens,order:'alternating'},rows:[]}
    if(usesModel()&&$('variant').selectedIndex<=0){
     report.memory=buildOptions('')
     if(graphLevel())Object.assign(report.memory,compression())
@@ -2233,7 +2237,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       }
       const result=row[side]={inputTokens:Math.ceil(new TextEncoder().encode(prompt).length/4)}
       try{
-       const {inputTokens,...reply}=await ask('answer',{prompt,answer_temperature:temperature,seed:run})
+       const {inputTokens,...reply}=await ask('answer',{prompt,answer_temperature:temperature,max_tokens,seed:run})
        Object.assign(result,reply)
        if(inputTokens!==undefined)result.measuredTokens=inputTokens
        if(!stop)Object.assign(result,await askJudge('grade',{question,expected,answer:result.answer}))

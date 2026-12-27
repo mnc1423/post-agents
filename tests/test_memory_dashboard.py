@@ -14,6 +14,37 @@ from preprocessing.sliding_window.agent import excerpt, shorten
 
 
 class MemoryDashboardTests(unittest.TestCase):
+    @patch("llm.request")
+    def test_answer_limit(self, request):
+        def post(action="answer", **fields):
+            body = json.dumps(dict(llm=dict(model="test"), prompt="City?", action=action, **fields)).encode()
+            handler = MemoryHandler.__new__(MemoryHandler)
+            handler.server = Mock(server_port=8768)
+            handler.command, handler.path = "POST", "/evaluate"
+            handler.headers = {"Host": "localhost:8768", "X-Editor": "1", "Content-Length": str(len(body))}
+            handler.rfile, handler.respond = io.BytesIO(body), Mock()
+            handler.do_POST()
+            return handler.respond.call_args.args
+
+        request.return_value = dict(choices=[dict(finish_reason="stop", message=dict(content="Seoul"))])
+        for fields, limit in (({}, 1000), (dict(max_tokens=1), 1), (dict(max_tokens=32768), 32768)):
+            self.assertEqual(post(**fields)[0]["answer"], "Seoul")
+            self.assertEqual(request.call_args.args[2]["max_tokens"], limit)
+        request.reset_mock()
+        for bad in (0, -1, 32769, True, 1.5, None, "3"):
+            self.assertEqual(post(max_tokens=bad)[1], 400)
+        request.assert_not_called()
+        for usage, message in (({}, "context window"), (dict(completion_tokens=3), "truncated its response"),
+                               (dict(completion_tokens=8), "The answer reached the 8-token limit.")):
+            request.return_value = dict(choices=[dict(finish_reason="length")], usage=usage)
+            response, status = post(max_tokens=8)
+            self.assertEqual(status, 400)
+            self.assertIn(message, response["error"])
+        with patch("memory_dashboard.evaluate", return_value={}) as evaluate:
+            for action in ("grade", "questions"):
+                post(action=action, max_tokens=0)
+                self.assertNotIn("max_tokens", evaluate.call_args.args[1])
+
     def test_reduce_endpoint(self):
         turn = dict(user="가", assistant="OK")
         for history, keep, limit, status in (([turn], 100, None, 200), ([], 80, None, 400),

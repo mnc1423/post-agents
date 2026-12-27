@@ -47,6 +47,7 @@ def respond(route):
         return route.fulfill(json=dict(answer='{"city":"Seoul"}', seconds=0.1))
     if path == "evaluate":
         if data["action"] == "questions":
+            assert "max_tokens" not in data
             return route.fulfill(json=dict(questions=[
                 dict(question=f"Question {i}?", expected="Seoul", quote="City: 1") for i in range(4)
             ], dropped=["unsupported quote"]))
@@ -70,11 +71,13 @@ def check_repeats(page):
     def evaluate(route):
         data = route.request.post_data_json
         if data["action"] == "grade":
+            assert "max_tokens" not in data
             judged.append(data)
             if strict[0] == "fail":
                 return route.fulfill(status=400, json={"error": "Judge failed."})
             return route.fulfill(json=dict(correct=not strict[0] and data["answer"] == "Seoul", reason="Test"))
         original = data["prompt"].startswith("Recent conversation:")
+        assert data["max_tokens"] == 777
         assert data["answer_temperature"] == 0.5
         route.fulfill(json=dict(answer="Seoul" if original or data["seed"] == 1 else "Paris", seconds=1,
                                 inputTokens=200 if original else 50))
@@ -91,6 +94,7 @@ def check_repeats(page):
     }""")
     page.fill("#runs", "2")
     expect(page.locator("#runsHint")).to_contain_text("identical")
+    page.fill("#answerLimit", "777")
     page.fill("#temperature", "0.5")
     expect(page.locator("#runsHint")).to_be_empty()
     page.click("#all")
@@ -300,6 +304,7 @@ def run(page):
     def mixed(route):
         data = route.request.post_data_json
         if data["action"] == "grade":
+            assert "max_tokens" not in data
             return route.fulfill(json=dict(correct=data["answer"] == "Seoul", reason="Test"))
         prompt = data["prompt"]
         original = prompt.startswith("Recent conversation:")
@@ -323,7 +328,7 @@ def run(page):
     assert answers == [(q, side) for q, lead in zip("ABCDE", first)
                        for side in (lead, "optimized" if lead == "original" else "original")]
     report = download_json(page, "#saveReport")
-    assert report["settings"] == dict(temperature=0, order="alternating")
+    assert report["settings"] == dict(temperature=0, max_tokens=1000, order="alternating")
     assert [row.get("first") for row in report["rows"]] == [first[0], None, *first[1:]]
     assert "first" not in report["rows"][1]
     assert float(page.inner_text("#tokenDelta").strip("%")) > 0
@@ -789,6 +794,7 @@ def compare_strategies(page):
     page.fill("#testSet", json.dumps(items[:1]*500))
     expect(page.locator("#cost")).to_contain_text("12000 model calls")
     page.fill("#testSet", json.dumps(items))
+    page.fill("#answerLimit", "654")
     page.fill("#temperature", "0.4")
     page.select_option("#judge", "second")
     page.click("#all")
@@ -842,8 +848,10 @@ def compare_strategies(page):
     def evaluate(route):
         data = route.request.post_data_json
         if data["action"] == "grade":
+            assert "max_tokens" not in data
             assert data["llm"]["model"] == "second"
             return route.fulfill(json=dict(correct=data["answer"] == "Seoul", reason="Test"))
+        assert data["max_tokens"] == 654
         assert data["llm"]["model"] == "test" and data["answer_temperature"] == 0.4
         prompt = data["prompt"]
         answers.append(prompt)

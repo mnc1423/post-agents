@@ -176,7 +176,13 @@ class MemoryHandler(Handler):
         if self.path == "/parse":
             return self.respond(parse(data["text"]))
         if self.path == "/evaluate":
-            return self.respond(evaluate(data, dict(provider="local", model=data["llm"]["model"])))
+            options = dict(provider="local", model=data["llm"]["model"])
+            if data["action"] == "answer":
+                limit = data.get("max_tokens", 1000)
+                if type(limit) is not int or not 1 <= limit <= 32768:
+                    raise ValueError("Choose a whole answer limit from 1 to 32768 tokens.")
+                options.update(max_tokens=limit, answer_limit=True)
+            return self.respond(evaluate(data, options))
         if self.path == "/graph":
             return self.respond(graph(data))
         if self.path == "/graph-extract":
