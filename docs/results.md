@@ -73,7 +73,56 @@ Accuracy held down to 70% kept in the search, and the loss was beyond chance fro
 confirm 70% or 60%: each lost 2 of its 30 questions, a drop of 6.7 points (−16.6 to +4.1). Treat 70% as a
 candidate for this model, not a proven safe rate.
 
-What the results show:
+**Knowledge graph and search.** Qwen3.5 9B built the graphs and answered, Gemma 4 E4B graded, December 27,
+2026. The table uses the 97 of 100 short-conversation questions and 19 of 24 demo questions that every
+context completed, so its scores differ slightly from the tables above.
+
+| Context | Short: correct | Tokens saved | Change from full text (95% interval) | Demos: correct | Tokens saved |
+|---|---:|---:|---:|---:|---:|
+| Full text | 90.7% | 0% | | 19/19 | 0% |
+| Reduced original, Auto | 88.7% | 12% | −2.1 (−6.4 to +2.4) | 19/19 | 16% |
+| Reduced original, Medium | 85.6% | 34% | −5.2 (−11.8 to +1.7) | 19/19 | 35% |
+| Knowledge graph, All facts without recent turns | 60.8% | 35% | −29.9 (−39.3 to −19.3) | 13/19 | 72% |
+| Knowledge graph, Low | 85.6% | 11% | −5.2 (−12.9 to +2.8) | 16/19 | 43% |
+| Knowledge graph, Auto | 83.5% | 57% | −7.2 (−14.9 to +0.7) | 19/19 | 77% |
+| Knowledge graph, Medium | 77.3% | 64% | −13.4 (−20.6 to −5.6) | 16/19 | 76% |
+| Knowledge graph, High | 64.9% | 80% | −25.8 (−34.9 to −15.6) | 14/19 | 85% |
+| Last 2 turns only | 53.6% | 71% | −37.1 (−46.4 to −26.3) | 9/19 | 80% |
+| Last 4 turns only | 58.8% | 47% | −32.0 (−41.8 to −20.8) | 12/19 | 67% |
+
+The next table shows the last 2 turns plus evidence picked for each question: up to 8 facts, original
+passages up to about 600 tokens, or both. Evidence was picked by shared words, by embeddings
+(EmbeddingGemma 2, Q8_0) or by combining the two rankings. These contexts come from a test script and are not
+in Memory lab yet.
+
+| Evidence | Picked by | Short: correct | Tokens saved | Change from full text (95% interval) | Demos: correct | Tokens saved |
+|---|---|---:|---:|---:|---:|---:|
+| Facts | Words | 75.3% | 66% | −15.5 (−23.0 to −7.3) | 16/19 | 78% |
+| Facts | Embeddings | 78.4% | 62% | −12.4 (−19.9 to −4.3) | 16/19 | 78% |
+| Facts | Both | 79.4% | 62% | −11.3 (−18.7 to −3.5) | 16/19 | 78% |
+| Passages | Words | 89.7% | 53% | −1.0 (−6.6 to +4.6) | 19/19 | 75% |
+| Passages | Embeddings | 89.7% | 48% | −1.0 (−5.0 to +2.9) | 18/19 | 75% |
+| Passages | Both | 89.7% | 48% | −1.0 (−6.6 to +4.6) | 19/19 | 75% |
+| Facts and passages | Words | 91.8% | 49% | +1.0 (−5.2 to +7.3) | 19/19 | 74% |
+| Facts and passages | Embeddings | 86.6% | 41% | −4.1 (−9.2 to +1.1) | 18/19 | 74% |
+| Facts and passages | Both | 87.6% | 41% | −3.1 (−9.3 to +3.2) | 19/19 | 74% |
+
+- Auto had the best balance of the graph levels. It is the only one that adds original passages when the
+  facts look weak.
+- Recent turns plus passages found by word search scored close to full text at about half the tokens or fewer,
+  without a graph or a second model. Its lead over Knowledge graph Auto could still be chance
+  (+6.2 points, −1.5 to +13.6).
+- Embeddings found every needed turn more often: 44 of 52 questions against 37 for word matching on facts, and
+  46 against 43 on passages. The answers did not clearly improve.
+- Embedding one question took 27 ms (median) on a Ryzen 9 3900X CPU, and 127 facts took 4.4 seconds.
+- Building a graph took 1.4–2.2 minutes per 10-turn conversation. Of about 1,020 extracted facts, 213 were
+  rejected, mostly because the quote did not support them.
+- Changed values were rarely recognized. Five facts in the five short conversations were marked as replaced.
+
+These conversations are short, in English, and their questions often reuse the original wording, which favors
+word search. A stronger model, longer histories or reworded questions could change the order.
+
+What the context reduction results show:
 
 - Auto is a safe default, not a better one. It scored within about a point of Low on both question sets and
   saved about the same. It left the whole text in place for 14 of the 100 questions, where the
@@ -101,4 +150,4 @@ Limits of this test:
 Measured in December 2026 with local GGUF models (Qwen3.5 9B Q4_K_M, Gemma 4 E4B UD-Q5_K_XL),
 and one NVIDIA GPU with 8 GB of memory. The two tables above LongMemEval used the largest context
 tested that ran without slowing down: 32,768 tokens for Qwen and 131,072 for Gemma. LongMemEval
-and the sweet spot search used 20,480.
+and the sweet spot search used 20,480. The Knowledge graph and search tests used 32,768.

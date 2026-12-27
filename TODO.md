@@ -70,4 +70,26 @@ Build in this order.
 `sweetspot.py` does the search from the command line.
 Sweet spot search is available in Memory lab. Still to do: save the rate for each model so Auto can use it.
 
-- Measure Knowledge graph Auto, Low, Medium and High on the 100 questions against full text and Reduced original Auto.
+## Recent turns and search
+
+Add this as a Memory lab strategy: the last 2 turns plus original passages found by word search. It scored
+close to full text at about half the tokens, without a graph. See [results](docs/results.md).
+
+## Improve the knowledge graph
+
+The [level test](docs/results.md) is the baseline for these steps. The graph should also beat recent turns and search.
+
+1. Build the graph with a stronger model. Keep the same model answering the same 100
+   questions, so only the quality of the facts changes.
+2. Replace old values when they change. Only `is`, `scheduled_for` and `located_at` do this
+   now. Use a short fixed list of relation names, merge similar ones such as `cost`, `amount`
+   and `total_amount`, and keep subject names consistent.
+3. If facts are still missing, retry rejected facts once with an exact quote, then check
+   sentences with numbers, dates or names that no fact covers.
+4. Add the best matching original sentences when the facts do not cover a question.
+5. Match facts to questions by meaning, not only by shared words. Embeddings found more of the needed turns but did
+   not clearly improve answers. Test them again on long histories and reworded questions.
+6. Make Auto the default level instead of All facts.
+
+Rerun the 100 questions after each step and keep only the changes that help. Full text already scores about 91%, so
+also use harder questions: long histories, reworded questions, Korean, and facts that change several times.

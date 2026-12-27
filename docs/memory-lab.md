@@ -121,7 +121,8 @@ both views, including source quotes. Expand a turn to see the source. Replaced
 facts show the turn that replaced them. Clear **Show replaced facts** to hide
 them. All facts excludes recent turns kept verbatim from extraction.
 
-**Knowledge graph compression** is experimental. Answer accuracy has **not been measured yet**.
+**Knowledge graph compression** is experimental. Auto had the best balance of accuracy and tokens in our
+[tests](results.md), but every level scored below the full text on short conversations.
 All facts keeps the existing settings. The other levels build the graph from
 every selected turn once. Changing the question or compression reuses that graph.
 Facts from turns shown in full are omitted from the notes.

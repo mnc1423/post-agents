@@ -51,8 +51,12 @@ Load a conversation, choose a strategy, and compare the model's answers with tho
 | High, 40% kept | 54% | 74.5% | 76.0% |
 
 These are correct answers on the 100 questions in [memory_benchmark](memory_benchmark/), which uses five short
-synthetic conversations. Differences of a few points can be chance. Accuracy of the Knowledge graph levels and
-Strategy suggestions has not been measured yet. See [all results and limits](docs/results.md).
+synthetic conversations. Differences of a few points can be chance.
+
+The best Knowledge graph level, Auto, scored 83.5% with Qwen and saved 57% of tokens. Recent turns plus original
+passages found by word search scored 89.7% and saved 53%, but that method is not in Memory lab yet. Full text scored
+90.7% on the same 97 questions. Strategy suggestions have not been measured. See
+[all results and limits](docs/results.md).
 
 ## Documentation
 
