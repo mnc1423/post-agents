@@ -1,6 +1,7 @@
 """Manage one dashboard-owned llama.cpp process."""
 import os
 import re
+import shutil
 import socket
 import subprocess
 import threading
@@ -10,6 +11,8 @@ from pathlib import Path
 import llm
 
 
+NO_SERVER = ("llama-server not found. Install llama.cpp in ~/.local/llama-b<build>, add it to PATH, "
+             "or set LLAMA_SERVER to its full path.")
 DEFAULTS = ("http://127.0.0.1:1234/v1", "http://localhost:1234/v1")
 
 
@@ -29,6 +32,20 @@ def downloads():
     return files
 
 
+def server_binary():
+    """Return the llama-server to launch: LLAMA_SERVER, the newest ~/.local/llama-b* build, then PATH."""
+    chosen = os.getenv("LLAMA_SERVER")
+    if chosen:
+        candidates = [Path(chosen).expanduser()]
+    else:
+        builds = [(int(match[1]), folder / "llama-server") for folder in (Path.home() / ".local").glob("llama-b*")
+                  if (match := re.fullmatch(r"llama-b(\d+)", folder.name))]
+        candidates = [path for _, path in sorted(builds, reverse=True)]
+        if shutil.which("llama-server"):
+            candidates.append(Path(shutil.which("llama-server")))
+    return next((path.resolve() for path in candidates if path.is_file() and os.access(path, os.X_OK)), None)
+
+
 class LocalServer:
     def __init__(self):
         self.lock = threading.Condition()
@@ -46,7 +63,8 @@ class LocalServer:
                     self.child = self.key = self.context = None
             return dict(files=files, active=active, loading=self.loading,
                         context=self.context if active is not None else None,
-                        enabled=llm.LOCAL_BASE in DEFAULTS)
+                        enabled=llm.LOCAL_BASE in DEFAULTS,
+                        problem="" if server_binary() else NO_SERVER)
 
     def _stop(self):
         with self.lock:
@@ -83,7 +101,7 @@ class LocalServer:
     def close(self):
         self._unload(closing=True)
 
-    def change(self, key, context=4096):
+    def change(self, key, context=4096, cancel=None):
         if type(context) is not int or not 512 <= context <= 1048576:
             raise ValueError("Context size must be an integer from 512 to 1048576.")
         if key is None:
@@ -93,7 +111,7 @@ class LocalServer:
                 raise ValueError("Dashboard is shutting down.")
             if self.operation is not None:
                 raise ValueError("Model controls are busy. Refresh and try again.")
-            self.operation = cancel = threading.Event()
+            self.operation = cancel = cancel or threading.Event()
             self.loading = key
             previous = self.child
         try:
@@ -127,10 +145,10 @@ class LocalServer:
         if self.key == key and self.context == context and self.child.poll() is None:
             return
         home = Path.home()
-        folder = home / ".local/llama-b13435"
-        binary = folder / "llama-server"
-        if not os.access(binary, os.X_OK):
-            raise ValueError(f"Missing executable {binary}")
+        binary = server_binary()
+        if not binary:
+            raise ValueError(NO_SERVER)
+        folder = binary.parent
         self._stop()
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -140,7 +158,7 @@ class LocalServer:
                 raise ValueError("Port 1234 is busy. Stop the external server first.") from exc
         libs = [folder, folder / "runtime/nvidia/cu13/lib",
                 home / "miniconda3/envs/qwen-vllm/lib/python3.13/site-packages/nvidia/cu13/lib",
-                "/usr/lib/wsl/lib"]
+                "/usr/lib/wsl/lib", *filter(None, os.getenv("LD_LIBRARY_PATH", "").split(":"))]
         env = dict(os.environ, LD_LIBRARY_PATH=":".join(map(str, libs)))
         alias = "Qwen3.5-9B" if path.name == "Qwen3.5-9B-Q4_K_M.gguf" else path.stem
         if cancel.is_set():

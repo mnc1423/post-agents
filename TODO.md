@@ -68,6 +68,6 @@ Build in this order.
 ## Find sweet spot
 
 `sweetspot.py` does the search from the command line.
-Still to do: a button in Memory lab, and saving the rate for each model so Auto can use it.
+Sweet spot search is available in Memory lab. Still to do: save the rate for each model so Auto can use it.
 
 - Measure Knowledge graph Auto, Low, Medium and High on the 100 questions against full text and Reduced original Auto.

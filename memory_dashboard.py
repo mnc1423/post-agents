@@ -7,6 +7,7 @@ from pathlib import Path
 from time import perf_counter
 from http.server import ThreadingHTTPServer
 
+import sweetspot_job
 import graph_context
 import llm
 import strategy_builder as strategy
@@ -22,6 +23,7 @@ from preprocessing.settings import settings
 from preprocessing.sliding_window.agent import render
 
 launcher = LocalServer()
+search = sweetspot_job.Job(launcher)
 ROOT = Path(__file__).parent
 DEMO = ROOT / "tests/conversation_memory_demo.txt"
 HARBOR = ROOT / "tests/harbor_lights_demo.txt"
@@ -127,6 +129,8 @@ class MemoryHandler(Handler):
                     return self.respond(json.loads((ROOT / "tests/extended_demo_questions.json").read_text(encoding="utf8")))
                 if self.path in DEMO_FILES:
                     return self.respond(parse(DEMO_FILES[self.path].read_text(encoding="utf8")))
+                if self.path == "/sweetspot":
+                    return self.respond(dict(search.snapshot(), sources=sweetspot_job.sources()))
                 if self.path == "/downloads":
                     return self.respond(launcher.state())
                 if self.path == "/models":
@@ -138,53 +142,75 @@ class MemoryHandler(Handler):
                 if not 0 < size <= 1000000:
                     return self.send_error(413)
                 data = json.loads(self.rfile.read(size))
-                if self.path in ("/strategy-suggest", "/strategy-build", "/strategy-search"):
-                    return self.respond(strategy_request(self.path, data))
-                if self.path == "/load-model":
-                    launcher.change(data["key"], context=data.get("context", 4096))
-                    return self.respond(dict(ok=True))
-                if self.path == "/unload-model":
-                    launcher.change(None)
-                    return self.respond(dict(ok=True))
-                if self.path == "/parse":
-                    return self.respond(parse(data["text"]))
-                if self.path == "/evaluate":
-                    return self.respond(evaluate(data, dict(provider="local", model=data["llm"]["model"])))
-                if self.path == "/graph":
-                    return self.respond(graph(data))
-                if self.path == "/graph-extract":
-                    model = data["model"]
-                    if not isinstance(model, str) or not model.strip():
-                        raise ValueError("Select a local model to extract conversation facts.")
-                    options = dict(provider="local", model=model)
-                    return self.respond(extract_turns(data["turns"], data["first_turn"], options))
-                if self.path == "/graph-context":
-                    options = {k: data[k] for k in ("limit", "quotes", "recent") if k in data}
-                    return self.respond(graph_context.select(data["history"], data["facts"],
-                                                             data["question"], data["level"], **options))
-                if self.path == "/graph-merge":
-                    return self.respond(merge_facts(data["facts"]))
-                if self.path == "/reduce":
-                    return self.respond(reduce(validate_history(data["history"]), data["keep"], data.get("limit")))
-                if self.path == "/preview":
-                    return self.respond(compare(data))
-                if self.path == "/answer":
-                    start = perf_counter()
-                    options = dict(provider="local", model=data["model"], reject_truncated=True)
-                    if "max_tokens" in data:
-                        options["max_tokens"] = data["max_tokens"]
-                    stats = {}
-                    answer = llm.complete(options, data["prompt"], stats=stats)
-                    return self.respond(dict(answer=answer, seconds=round(perf_counter()-start, 2), **stats))
+                if not isinstance(data, dict):
+                    raise ValueError("Expected a JSON object.")
+                if self.path == "/sweetspot-start":
+                    return self.respond(search.start(data))
+                if self.path == "/sweetspot-continue":
+                    return self.respond(search.proceed(data))
+                if self.path == "/sweetspot-stop":
+                    return self.respond(search.stop())
+                planner = data.get("planner") or {}
+                uses_model = (self.path in ("/load-model", "/unload-model", "/evaluate", "/answer", "/graph-extract")
+                              or self.path == "/graph" and data.get("model")
+                              or self.path == "/strategy-suggest" and planner.get("provider") == "local")
+                if uses_model:
+                    with search.model_access():
+                        return self.post(data)
+                return self.post(data)
             self.send_error(404)
+        except sweetspot_job.Busy as exc:
+            self.respond(dict(error=str(exc)), 409)
         except (TypeError, ValueError, KeyError, OSError, AttributeError) as exc:
             self.respond(dict(error=str(exc)), 400)
+
+    def post(self, data):
+        if self.path in ("/strategy-suggest", "/strategy-build", "/strategy-search"):
+            return self.respond(strategy_request(self.path, data))
+        if self.path == "/load-model":
+            launcher.change(data["key"], context=data.get("context", 4096))
+            return self.respond(dict(ok=True))
+        if self.path == "/unload-model":
+            launcher.change(None)
+            return self.respond(dict(ok=True))
+        if self.path == "/parse":
+            return self.respond(parse(data["text"]))
+        if self.path == "/evaluate":
+            return self.respond(evaluate(data, dict(provider="local", model=data["llm"]["model"])))
+        if self.path == "/graph":
+            return self.respond(graph(data))
+        if self.path == "/graph-extract":
+            model = data["model"]
+            if not isinstance(model, str) or not model.strip():
+                raise ValueError("Select a local model to extract conversation facts.")
+            options = dict(provider="local", model=model)
+            return self.respond(extract_turns(data["turns"], data["first_turn"], options))
+        if self.path == "/graph-context":
+            options = {k: data[k] for k in ("limit", "quotes", "recent") if k in data}
+            return self.respond(graph_context.select(data["history"], data["facts"],
+                                                     data["question"], data["level"], **options))
+        if self.path == "/graph-merge":
+            return self.respond(merge_facts(data["facts"]))
+        if self.path == "/reduce":
+            return self.respond(reduce(validate_history(data["history"]), data["keep"], data.get("limit")))
+        if self.path == "/preview":
+            return self.respond(compare(data))
+        if self.path == "/answer":
+            start = perf_counter()
+            options = dict(provider="local", model=data["model"], reject_truncated=True)
+            if "max_tokens" in data:
+                options["max_tokens"] = data["max_tokens"]
+            stats = {}
+            answer = llm.complete(options, data["prompt"], stats=stats)
+            return self.respond(dict(answer=answer, seconds=round(perf_counter()-start, 2), **stats))
+        self.send_error(404)
 
     do_GET = do_POST = handle_request
 
 
 def main():
-    with ThreadingHTTPServer(("127.0.0.1", 8768), MemoryHandler) as server:
+    port = int(os.getenv("MEMORY_PORT", "8768"))
+    with ThreadingHTTPServer((os.getenv("MEMORY_BIND", "127.0.0.1"), port), MemoryHandler) as server:
         stopping = False
 
         def shutdown(signum, frame):
@@ -195,12 +221,13 @@ def main():
             signum = getattr(signal, name, None)
             if signum is not None and signal.getsignal(signum) != signal.SIG_IGN:
                 signal.signal(signum, shutdown)
-        print("Open http://127.0.0.1:8768", flush=True)
+        print(f"Open http://127.0.0.1:{port}", flush=True)
         server.timeout = .2
         try:
             while not stopping:
                 server.handle_request()
         finally:
+            search.close()
             launcher.close()
 
 

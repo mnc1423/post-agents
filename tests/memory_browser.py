@@ -972,6 +972,56 @@ def compare_graph_levels(page):
     assert not errors, errors
 
 
+def sweet_spot(page):
+    page.set_viewport_size(dict(width=390, height=844))
+    model_routes(page, dict(files=["one.gguf", "two.gguf"], enabled=True, active=None, loading=None))
+    state = dict(state="idle", sources=dict(benchmark=100, demos=24))
+    rows = {str(rate): dict(accuracy=score, saved=100-rate, difference=score-90, interval=[-3, 2],
+                           lost=90-score, gained=0, source="server") for rate, score in [(100, 90), (80, 89), (60, 86)]}
+    coarse = dict(rows=rows, safe=80, range=[60, 100], minutes=1.3, missing=10, cautions=[], exclusions={})
+    requests = []
+
+    def route_search(route):
+        path = route.request.url.split("/")[-1]
+        if path == "sweetspot-start":
+            requests.append(path)
+            state.update(route.request.post_data_json)
+            state.update(state="coarse", elapsed=2, progress=dict(stage="coarse", action="answer", rate=80, done=2, total=20))
+        elif path == "sweetspot-continue":
+            requests.append(path)
+            state.update(state="done", detailed=dict(coarse, starts_losing=60, best=80, needs_check=False,
+                         held_out={"100": rows["100"], "80": dict(rows["80"], within_margin=True)}))
+        route.fulfill(json=state)
+
+    page.route("**/sweetspot*", route_search)
+    page.goto("http://localhost:8768/#evaluate")
+    expect(page.locator("#spotGrader")).to_have_value("two.gguf")
+    expect(page.locator("#spotSource option").first).to_have_text("Memory benchmark · 100")
+    page.click("#spotStart")
+    expect(page.locator("#spotStatus")).to_contain_text("2/20")
+    page.reload()
+    expect(page.locator("#spotStop")).to_be_visible()
+    state.update(state="ready", coarse=coarse)
+    expect(page.locator("#spotContinue")).to_contain_text("2 minutes")
+    page.reload()
+    expect(page.locator("#spotFinish")).to_be_visible()
+    assert requests == ["sweetspot-start"]
+    page.click("#spotContinue")
+    expect(page.locator("#spotNotes")).to_contain_text("within the allowed drop")
+    expect(page.locator("#spotTiles")).to_contain_text("Passed the final check")
+    state["detailed"]["held_out"]["80"]["within_margin"] = False
+    page.reload()
+    expect(page.locator("#spotTiles")).to_contain_text("Did not pass the final check")
+    expect(page.locator("#spotPlot line[stroke-dasharray]")).to_have_count(1)
+    page.locator("#spotPlot circle").first.focus()
+    expect(page.locator("#spotTip")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth<=390")
+    assert download_json(page, "#spotExport")["detailed"]["best"] == 80
+    page.click("#spotUse")
+    for key, value in (("mode", "reduce"), ("level", "custom"), ("keep", "80")):
+        expect(page.locator("#"+key)).to_have_value(value)
+
+
 def model_routes(page, state):
     page.route("**/*", respond)
     page.route("**/downloads", lambda route: route.fulfill(json=state))
@@ -987,7 +1037,7 @@ def reload_during_load(page):
     page.reload()
     expect(page.locator("#cancelModel")).to_be_enabled()
     expect(page.locator("#loadModel")).to_be_disabled()
-    expect(page.get_by_label("Context size")).to_be_disabled()
+    expect(page.get_by_label("Context size", exact=True)).to_be_disabled()
     state.update(active="test", loading=None, context=8192)
     expect(page.locator("#model")).to_have_value("test")
     expect(page.locator("#build")).to_be_enabled()
@@ -1025,7 +1075,7 @@ def preserve_edit_during_background_load(page):
     model_routes(page, state)
     page.goto("http://localhost:8768/")
     expect(page.locator("#run")).to_be_enabled()
-    field = page.get_by_label("Context size")
+    field = page.get_by_label("Context size", exact=True)
     field.fill("16384")
     state.update(active=None, loading="test", context=None)
     page.click("#refresh")
@@ -1055,7 +1105,7 @@ def load_model_context(page):
     page.on("request", lambda request: sent.append(request.post_data_json)
             if request.url.endswith("/load-model") else None)
     page.goto("http://localhost:8768/")
-    field = page.get_by_label("Context size")
+    field = page.get_by_label("Context size", exact=True)
     status = page.locator("#serverStatus")
     expect(field).to_have_value("2048")
     for value in ("", "511", "512.5", "1048577"):
@@ -1111,7 +1161,7 @@ def strategy_builder(page):
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
-        for check in (strategy_builder, run, compare_strategies, compare_graph_levels, conversation_graph_memory, conversation_drawing,
+        for check in (sweet_spot, strategy_builder, run, compare_strategies, compare_graph_levels, conversation_graph_memory, conversation_drawing,
                       reload_during_load, cancel_from_starting_tab,
                       preserve_edit_during_background_load, load_model_context):
             page = browser.new_page()

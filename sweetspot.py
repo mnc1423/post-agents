@@ -14,7 +14,6 @@ from time import perf_counter, sleep
 import evaluation
 import llm
 import local_models
-from memory_dashboard import DEMO_FILES, parse
 from preprocessing.reduced_history import agent
 from preprocessing.sliding_window.agent import render
 
@@ -24,6 +23,7 @@ def digest(value):
 
 
 def load(folder):
+    from memory_dashboard import DEMO_FILES, parse
     texts = {}
     histories = {}
     questions = {}
@@ -116,11 +116,11 @@ def choices(rows, margin, worth):
     return dict(starts_losing=loss, clear_loss=clear, safe=safe, best=max(rates, key=score))
 
 
-def bounds(rows, safe):
+def bounds(rows, safe, report=print):
     losses = [r for r, row in rows.items() if r < safe and
               (row["interval"][1] < 0 or row["difference"] <= -10)]
     if not losses:
-        print("No clear loss was found.")
+        report("No clear loss was found.")
     return max(losses, default=min(rows)), min(100, safe + 20)
 
 
@@ -134,16 +134,28 @@ def save(path, data):
     Path(file.name).replace(path)
 
 
+class Stopped(Exception):
+    pass
+
+
 class Search:
-    def __init__(self, args, server):
+    def __init__(self, args, server, *, questions=None, histories=None, texts=None, options=None,
+                 progress=None, stopped=None, directory=None):
         self.args, self.server = args, server
-        self.questions, self.histories, texts = load(args.data)
-        self.options = models(args)
+        self.progress, self.stopped = progress, stopped
+        if questions is None:
+            questions, histories, texts = load(args.data)
+        self.questions, self.histories = questions, histories
+        self.options = options or models(args)
+        self.warnings = []
         if self.options[0] == self.options[1]:
-            print("Warning: a model grading itself is less reliable.")
-        fingerprint = digest([self.questions, texts, inspect.getsource(agent), self.options,
+            self.warnings.append("Warning: a model grading itself is less reliable.")
+        fingerprint = digest([questions, texts if texts is not None else histories, inspect.getsource(agent), self.options,
                               args.context, args.running, 1, 1000, inspect.getsource(render),
                               inspect.getsource(evaluation)])
+        if directory:
+            directory.mkdir(parents=True, exist_ok=True)
+            args.output = directory / (fingerprint[:16] + ".json")
         self.data = dict(fingerprint=fingerprint, answers={}, grades={})
         if args.output.exists():
             self.data = json.loads(args.output.read_text(encoding="utf-8"))
@@ -156,10 +168,24 @@ class Search:
         self.start = perf_counter()
         self.failed = set()
 
+    def check(self):
+        if self.stopped and self.stopped():
+            raise Stopped()
+
+    def report(self, message):
+        if not self.progress:
+            print(message)
+
+    def caution(self, message):
+        self.cautions.append(message)
+        self.report(message)
+
     def activate(self, options):
         if options["provider"] == "local" and self.server and self.active != options["model"]:
+            self.check()
             self.server.change(options["model"], context=self.args.context)
             for _ in range(60):
+                self.check()
                 try:
                     self.active = options["model"]
                     return dict(options, model=llm.models(dict(provider="local"))[0])
@@ -169,6 +195,7 @@ class Search:
         return options
 
     def request(self, payload, options, cache, key):
+        self.check()
         start = perf_counter()
         try:
             result = evaluation.evaluate(payload, options)
@@ -192,12 +219,13 @@ class Search:
         if self.errors >= 3:
             raise ValueError(f"Three consecutive request errors. Rerun to resume once fixed. Last error: {problem}")
 
-    def stage(self, ids, rates):
+    def stage(self, ids, rates, stage, cached_only=False):
         jobs = [(key, rate, digest([key, rate])) for rate in rates for key in ids]
         verdicts = {}
         for phase, action in enumerate(("answer", "grade")):
             options = None
             for i, (key, rate, slot) in enumerate(jobs, 1):
+                self.check()
                 q = self.questions[key]
                 answer = self.answers.get(slot)
                 if phase:
@@ -220,21 +248,30 @@ class Search:
                     prompt = "Recent conversation:\n" + self.contexts[index] + "\n\n" + q["question"]
                     payload = dict(action=action, prompt=prompt, seed=1)
                 if code not in cache and (action, code) not in self.failed:
+                    if cached_only:
+                        return None
+                    if self.progress:
+                        self.progress(dict(stage=stage, action=action, rate=rate, done=i-1, total=len(jobs)))
                     if options is None:
                         options = self.activate(self.options[phase])
                         if not phase and options["provider"] == "local":
                             options = dict(options, max_tokens=1000)
                     self.request(payload, options, cache, code)
-                    print(f"{action} {rate}% {i}/{len(jobs)} {perf_counter()-self.start:.1f}s", flush=True)
+                    self.check()
+                    if self.progress:
+                        self.progress(dict(stage=stage, action=action, rate=rate, done=i, total=len(jobs)))
+                    else:
+                        print(f"{action} {rate}% {i}/{len(jobs)} {perf_counter()-self.start:.1f}s", flush=True)
                 if phase and code in cache:
                     verdicts[slot] = cache[code]["correct"]
         valid = [k for k in ids if all(slot in verdicts or self.answers.get(slot, {}).get("truncated")
                                       for slot in (digest([k, r]) for r in rates))]
-        print(f"Excluded {len(ids)-len(valid)} questions due to request or grading errors.")
+        self.exclusions[stage] = len(ids)-len(valid)
+        self.report(f"Excluded {len(ids)-len(valid)} questions due to request or grading errors.")
         if not valid:
             raise ValueError("No complete paired questions")
         rows = {}
-        print("kept  tokens saved          accuracy  change   95% interval  lost/gained  % saved per lost point")
+        self.report("kept  tokens saved          accuracy  change   95% interval  lost/gained  % saved per lost point")
         for rate in rates:
             gained = lost = estimates = 0
             savings, scores = [], []
@@ -257,64 +294,94 @@ class Search:
             row.update(saved=mean(savings), source=label, accuracy=100*mean(scores), per_point=ratio)
             rows[rate] = row
             low, high = row["interval"]
-            print(f"{rate:3}% {mean(savings):6.1f}% {label:15} {row['accuracy']:5.1f}% {diff:+6.1f} "
+            self.report(f"{rate:3}% {mean(savings):6.1f}% {label:15} {row['accuracy']:5.1f}% {diff:+6.1f} "
                   f"[{low:+5.1f}, {high:+5.1f}] {lost}/{gained}   {ratio}")
         if len(valid) < 100:
-            print(f"Caution: fewer than 100 questions ({len(valid)}).")
+            self.caution(f"Caution: fewer than 100 questions ({len(valid)}).")
         return rows
 
-    def run(self):
+    def coarse(self):
+        self.cautions = self.warnings.copy()
+        self.exclusions = {}
         args = self.args
-        train, held = split(self.questions)
-        coarse = self.stage(train[:args.sample], [100, 80, 60, 40, 20])
+        train, _ = split(self.questions)
+        coarse = self.stage(train[:args.sample], [100, 80, 60, 40, 20], "coarse")
         safe = choices(coarse, args.margin, args.point_worth)["safe"]
-        low, high = bounds(coarse, safe)
-        print(f"First look: down to {safe}% kept stays within {args.margin:g} points. "
+        low, high = bounds(coarse, safe, self.caution)
+        self.report(f"First look: down to {safe}% kept stays within {args.margin:g} points. "
               "The search starts one level higher because a small sample can be lucky.")
         rates = [100] + list(range(min(high, 95), low-1, -5))
         missing = sum(digest([k, r]) not in self.answers for k in train for r in rates)
         seconds = sum(mean(item["elapsed"] for item in cache.values()) for cache in
                       (self.answers, self.grades) if cache)
-        print(f"Search range {low}–{high}%. Estimated stage 2: {seconds*missing/60:.1f} minutes "
+        self.report(f"Search range {low}–{high}%. Estimated stage 2: {seconds*missing/60:.1f} minutes "
               f"({missing} uncached search answers, plus held-out check afterwards).")
-        if not args.proceed:
-            if not sys.stdin.isatty():
-                print("Rerun the same command with --continue.")
-                return
-            if input("Continue with the detailed search? [y/N] ").strip().lower() not in ("y", "yes"):
-                return
-        print("Detailed search")
-        rows = self.stage(train, rates)
+        return dict(rows=coarse, safe=safe, range=[low, high], minutes=seconds*missing/60,
+                    missing=missing, exclusions=self.exclusions, cautions=self.cautions)
+
+    def detailed(self, first, previous=None, cached_only=False):
+        args = self.args
+        train, held = split(self.questions)
+        coarse = first["rows"]
+        low, high = first["range"]
+        rates = [100] + list(range(min(high, 95), low-1, -5))
+        self.cautions = self.warnings.copy()
+        self.exclusions = {}
+        if previous:
+            self.exclusions["detailed"] = previous["exclusions"]["detailed"]
+            self.cautions.extend(previous["search_cautions"])
+        self.report("Detailed search")
+        rows = previous["rows"] if previous else self.stage(train, rates, "detailed")
+        search_cautions = self.cautions[len(self.warnings):]
         result = choices(rows, args.margin, args.point_worth)
         def name(rate):
             return "none tested" if rate is None else "full text" if rate == 100 else f"{rate}% kept"
-        print(f"Starts losing more than {args.margin:g} points: {name(result['starts_losing'])}\n"
+        self.report(f"Starts losing more than {args.margin:g} points: {name(result['starts_losing'])}\n"
               f"Loss beyond chance: {name(result['clear_loss'])}\n"
               f"Lowest rate within {args.margin:g} points: {name(result['safe'])}\n"
               f"Best value: {name(result['best'])}")
         selected = sorted({100, result["safe"], result["best"]}, reverse=True)
         check = {}
         if len(selected) == 1:
-            print("No reduced rate was chosen, so there is nothing to check.")
+            self.caution("No reduced rate was chosen, so there is nothing to check.")
         elif not held:
-            print("Too few questions for a held-out check.")
+            self.caution("Too few questions for a held-out check.")
         else:
-            print("Held-out check on questions not used above")
-            check = self.stage(held, selected)
+            self.report("Held-out check on questions not used above")
+            check = self.stage(held, selected, "held", cached_only)
+            if check is None:
+                return dict(result, rows=rows, search_cautions=search_cautions, needs_check=True,
+                            held_out={}, cautions=self.cautions, exclusions=self.exclusions)
         for r in selected[1:]:
             for table in (rows, check):
                 if table and table[r]["interval"][0] < -args.margin:
-                    print(f"Caution: {r}% interval still allows a drop beyond margin in",
-                          "search" if table is rows else "held-out check")
+                    where = "search" if table is rows else "held-out check"
+                    self.caution(f"Caution: {r}% interval still allows a drop beyond margin in {where}")
             if check:
                 within = check[r]["difference"] >= -args.margin
                 check[r]["within_margin"] = within
-                print(f"{r}% held-out:", "within margin" if within else "outside margin")
+                self.report(f"{r}% held-out: " + ("within margin" if within else "outside margin"))
                 if within != (rows[r]["difference"] >= -args.margin):
-                    print("Caution: the held-out check disagrees.")
+                    self.caution("Caution: the held-out check disagrees.")
         self.data["summary"] = dict(result, coarse=coarse, search=rows, held_out=check,
                                     margin=args.margin, point_worth=args.point_worth, range=[low, high])
         save(args.output, self.data)
+
+        return dict(result, rows=rows, held_out=check, exclusions=self.exclusions,
+                    search_cautions=search_cautions, cautions=self.cautions, needs_check=False)
+
+    def run(self):
+        for warning in self.warnings:
+            print(warning)
+        args = self.args
+        first = self.coarse()
+        if not args.proceed:
+            if not sys.stdin.isatty():
+                print("Rerun the same command with --continue.")
+                return
+            if input("Continue with the detailed search? [y/N] ").strip().lower() not in ("y", "yes"):
+                return
+        self.detailed(first)
 
 
 def main(argv=None):

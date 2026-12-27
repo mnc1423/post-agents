@@ -4,3 +4,4 @@
 __pycache__/
 *.pyc
 sweetspot-results.json
+sweetspot-results/

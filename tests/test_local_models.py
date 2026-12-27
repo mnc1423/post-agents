@@ -19,6 +19,28 @@ class LocalModelsTest(unittest.TestCase):
             self.assertEqual({p.name for p in local_models.downloads().values()},
                              {"model.gguf", "a-00001-of-00002.gguf"})
 
+    def test_server_binary(self):
+        def make(path):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch(mode=0o755)
+            return path
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(Path, "home", return_value=Path(folder)), \
+                patch.dict("os.environ", {"PATH": folder + "/bin"}, clear=True):
+            self.assertIsNone(local_models.server_binary())
+            self.assertIn("LLAMA_SERVER", local_models.LocalServer().state()["problem"])
+            found = make(Path(folder) / "bin/llama-server")
+            self.assertEqual(local_models.server_binary(), found.resolve())
+            for build in ("b9999", "b13435", "bnew"):
+                make(Path(folder) / f".local/llama-{build}/llama-server")
+            self.assertEqual(local_models.server_binary().parent.name, "llama-b13435")
+            chosen = make(Path(folder) / "custom/llama-server")
+            with patch.dict("os.environ", LLAMA_SERVER=str(chosen)):
+                self.assertEqual(local_models.server_binary(), chosen.resolve())
+                chosen.chmod(0o644)
+                self.assertIsNone(local_models.server_binary())
+            self.assertEqual(local_models.LocalServer().state()["problem"], "")
+
     @patch.object(local_models.llm, "LOCAL_BASE", local_models.DEFAULTS[0])
     @patch.object(local_models, "downloads", return_value={})
     def test_unknown_file_leaves_running_model_alone(self, files):
@@ -33,7 +55,7 @@ class LocalModelsTest(unittest.TestCase):
 
     @patch.object(local_models.llm, "LOCAL_BASE", local_models.DEFAULTS[0])
     @patch.object(local_models, "downloads", return_value={"model": Path("model.gguf")})
-    @patch("local_models.os.access", return_value=True)
+    @patch("local_models.server_binary", return_value=Path("/opt/llama/llama-server"))
     @patch("local_models.socket.socket")
     @patch("local_models.subprocess.Popen")
     def test_occupied_port(self, launch, sock, access, files):
@@ -53,7 +75,7 @@ class ModelStartupTest(unittest.TestCase):
         for target, value in (
             ("llm.LOCAL_BASE", local_models.DEFAULTS[0]),
             ("downloads", Mock(return_value={"model": Path("model.gguf")})),
-            ("os.access", Mock(return_value=True)),
+            ("server_binary", Mock(return_value=Path("/opt/llama/llama-server"))),
             ("socket.socket", MagicMock()),
             ("subprocess.Popen", Mock(return_value=self.child)),
             ("llm.models", Mock(side_effect=self.probe)),
@@ -89,7 +111,7 @@ class ModelStartupTest(unittest.TestCase):
     def test_state_and_busy_during_load_then_success(self):
         load = self.start_load()
         self.assertEqual(self.submit(self.server.state).result(.5),
-                         dict(files=["model"], active=None, loading="model", context=None, enabled=True))
+                         dict(files=["model"], active=None, loading="model", context=None, enabled=True, problem=""))
         with self.assertRaisesRegex(ValueError, "busy"):
             self.submit(self.server.change, "model").result(.5)
         self.release_probe.set()
@@ -133,7 +155,7 @@ class ModelStartupTest(unittest.TestCase):
         self.child.terminate.assert_not_called()
         local_models.subprocess.Popen.assert_called_once()
         self.assertEqual(self.server.state(),
-                         dict(files=["model"], active="model", loading=None, context=512, enabled=True))
+                         dict(files=["model"], active="model", loading=None, context=512, enabled=True, problem=""))
         self.assertIsNone(self.server.operation)
 
     def cancel_load(self, unload):

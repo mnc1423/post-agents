@@ -32,7 +32,7 @@ pre,.answer{white-space:pre-wrap;overflow-wrap:anywhere}pre{font:14px/1.6 system
 #evaluation details{margin:10px 0;padding:10px;border:1px solid #8493aa66;border-radius:10px}
 #evaluation summary{cursor:pointer;font-weight:600}
 #evaluation p{white-space:pre-wrap}
-#evaluation [hidden]{display:none}
+#sweetspot [hidden],#evaluation [hidden]{display:none}
 nav a{color:#cfdbef;text-decoration:none;padding:7px 12px;border-radius:7px;font-weight:600}
 nav a:hover,nav a[aria-current=page]{background:#34496b;color:white}
 #batchContext{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#edf3fc;padding:14px;border-radius:10px;margin-bottom:14px}
@@ -111,10 +111,24 @@ nav a:hover,nav a[aria-current=page]{background:#34496b;color:white}
 #comparisonTable table{width:100%;min-width:760px;border-collapse:collapse;font-size:14px;overflow-wrap:normal}
 #comparisonTable td,#comparisonTable th{text-align:left;padding:8px;border-bottom:1px solid #d8e0eb}
 #comparisonTable td:last-child{overflow-wrap:anywhere;min-width:150px}
-#plot{position:relative}
-#plot svg{display:block;width:100%;font:12px system-ui;fill:currentColor}
-#plot .pointLabel{paint-order:stroke;stroke:white;stroke-width:3px}
-#plotTip{position:absolute;background:#19263d;color:white;padding:6px 10px;border-radius:6px;pointer-events:none;font-size:13px}
+#sweetspot{margin-top:20px;overflow-wrap:anywhere}
+#spotStart,#spotContinue{background:#284bc7;color:white}
+#sweetspot label{min-width:0;max-width:100%}
+#sweetspot select{width:290px}
+#sweetspot p{margin:10px 0}
+#spotNotes{margin:10px 0;padding-left:20px}
+#spotNotes li{margin:4px 0}
+#spotTiles{align-items:stretch}
+#spotTiles article{flex:1 1 180px;padding:10px;background:#f5f7fc;border-radius:8px}
+#spotTiles strong{display:block;font-size:22px}
+#spotTable{width:100%;min-width:590px;border-collapse:collapse}
+#spotTable :is(th,td){text-align:left;padding:7px;border-bottom:1px solid #d8e0eb}
+#spotTable :is(th,td){white-space:nowrap}
+#spotPlot{max-width:760px;margin:auto}
+#plot,#spotPlot{position:relative}
+#plot svg,#spotPlot svg{display:block;width:100%;font:12px system-ui;fill:currentColor}
+#plot .pointLabel,#spotPlot .pointLabel{paint-order:stroke;stroke:white;stroke-width:3px}
+#plotTip,#spotTip{position:absolute;background:#19263d;color:white;padding:6px 10px;border-radius:6px;pointer-events:none;font-size:13px}
 #strategyPage section{margin:16px 0;overflow-wrap:anywhere}
 #strategyPage input:not([type=number]),#planText{width:100%}
 #strategyPage pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
@@ -268,6 +282,33 @@ Local model<select aria-label="Local model" id="model"></select><button id="refr
 <p id="keepVerdict" hidden></p>
 <div id="comparisonTable" hidden><table><thead><tr><th>#</th><th>Strategy</th><th>Budget / kept</th><th>Accuracy</th><th>vs full</th><th>Mean tokens</th><th>Mean answer time</th><th>Memory build calls</th><th>Status</th></tr></thead>
 <tbody id="setupRows"></tbody></table></div>
+</section>
+<section id="sweetspot">
+<h2>Find sweet spot</h2>
+<p>Check how much conversation you can remove before answers lose accuracy.</p>
+<div class="row controls" id="spotSetup">
+<label>Questions<select id="spotSource"><option value="benchmark">Memory benchmark</option><option value="demos">Extended demos</option><option value="transcript">Current transcript and question set</option></select></label>
+<label>Model tested<select id="spotModel"></select></label>
+<label>Grader<select id="spotGrader"></select></label>
+<label>Context size (search)<input type="number" id="spotContext" value="20480" min="512" max="1048576"></label>
+<label>Quick-look questions<input type="number" id="spotSample" min="1" value="40"></label>
+</div>
+<p id="spotWarning" role="status"></p>
+<div class="row">
+<label>Allowed accuracy drop (points)<input id="spotMargin" type="number" step="any" min="0" max="100" value="3"></label>
+<label>Tokens % one accuracy point is worth<input id="spotWorth" type="number" step="any" min="0" value="5"></label>
+<button id="spotStart" disabled>Start quick look</button>
+</div>
+<p id="spotStatus" role="status"></p>
+<div class="row" id="spotRunning" hidden><progress id="spotProgress" aria-label="Search progress"></progress><button id="spotStop">Stop</button></div>
+<div id="spotTiles" class="row"></div>
+<div id="spotPlot"><div id="spotTip" role="tooltip" hidden></div></div>
+<div style="overflow:auto"><table id="spotTable" hidden>
+<thead><tr><th>Kept</th><th>Tokens saved</th><th>Accuracy</th><th>Change with 95% interval</th><th>Lost / gained</th></tr></thead>
+<tbody id="spotRows"></tbody></table></div>
+<ul id="spotNotes"></ul>
+<div class="row"><button id="spotContinue" hidden></button><button id="spotFinish" hidden>Stop here</button>
+<button id="spotUse" hidden>Use this rate</button><button id="spotExport" hidden>Export results (JSON)</button></div>
 </section>
 </div>
 <div id="graphPage" hidden>
@@ -924,7 +965,7 @@ function renderModelControls(){
  $('serverStatus').textContent=cancelState?'Cancelling…':loading!=null?'Loading '+name+'…':
   modelAction?'Unloading…':modelError||modelState.error||(!modelState.enabled?'Using a custom endpoint.':
   modelState.active?($('model').value?`Ready · ${modelState.context.toLocaleString('en-US')} token context`:refreshOptions||fetchingOptions?'Checking models…':
-   'Server unavailable. Try unloading and reloading.'):$('model').value?'External server running. Stop it before loading a download.':
+   'Server unavailable. Try unloading and reloading.'):$('model').value?'External server running. Stop it before loading a download.':modelState.problem?modelState.problem:
   'Select a file and click Load model.')
 }
 async function refreshModelOptions(){
@@ -976,6 +1017,7 @@ async function readModelState(refresh=false){
  if(state){
   if(modelState.loading&&!state.loading)refreshOptions=true
   modelState=state
+  window.dispatchEvent(new Event("spotModels"))
  }
  if(refresh)refreshOptions=true
  renderModelControls()
@@ -1536,6 +1578,7 @@ $('file').onchange=async()=>{
 function resetBatch(items=[]){
  $('reportView').hidden=true
  document.getElementById('testSet').value=JSON.stringify(items,null,2)
+ window.dispatchEvent(new Event("spotSources"))
  updateBatchFit()
  for(const id of ['batchStatus','batchScore','batchRows'])document.getElementById(id).textContent=''
  document.getElementById('saveReport').hidden=true
@@ -1560,6 +1603,196 @@ document.addEventListener('DOMContentLoaded',()=>{
   link.download=name+'.json';link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
  }
+ function spotChart({rows,best}){
+  const plot=$('spotPlot'),tip=$('spotTip')
+  plot.replaceChildren(tip);tip.hidden=true
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  // Zoom to the measured range, where the drop is visible.
+  const width=Math.max(300,plot.clientWidth||600),right=width-24
+  svg.setAttribute('viewBox','0 0 '+width+' 260')
+  svg.setAttribute('aria-label','Accuracy versus tokens saved. Dashed line shows full text. Gold marks best value.')
+  svg.setAttribute('role','group')
+  plot.append(svg)
+  const rates=Object.keys(rows).map(Number).sort((a,b)=>rows[a].saved-rows[b].saved)
+  const saved=rates.map(r=>rows[r].saved),scores=rates.map(r=>rows[r].accuracy)
+  const left=Math.min(0,Math.floor(Math.min(...saved)/10)*10),end=Math.max(left+10,Math.ceil(Math.max(...saved)/10)*10)
+  const low=Math.max(0,Math.min(90,Math.floor((Math.min(...scores)-3)/10)*10))
+  const x=r=>48+(right-48)*(rows[r].saved-left)/(end-left),y=a=>204-172*(a-low)/(100-low)
+  svgPart(svg,'text',{x:4,y:14},'Correct answers')
+  const rise=100-low>50?20:10,run=end-left>50?20:10
+  for(let a=100;a>=low;a-=rise){
+   svgPart(svg,'line',{x1:48,x2:right,y1:y(a),y2:y(a),stroke:'#e5eaf1'})
+   svgPart(svg,'text',{x:42,y:y(a)+4,'text-anchor':'end'},a+'%')
+  }
+  for(let v=left;v<=end;v+=run)svgPart(svg,'text',{x:48+(right-48)*(v-left)/(end-left),y:222,'text-anchor':'middle'},v+'%')
+  svgPart(svg,'text',{x:(48+right)/2,y:246,'text-anchor':'middle'},'Tokens saved (labels show % kept)')
+  const base=y(rows[100].accuracy)
+  svgPart(svg,'line',{x1:48,x2:right,y1:base,y2:base,stroke:'#53657b','stroke-dasharray':'5 4'})
+  svgPart(svg,'polyline',{points:rates.map(r=>x(r)+','+y(rows[r].accuracy)).join(' '),fill:'none',stroke:'#284bc7','stroke-width':2})
+  for(const r of rates){
+   const row=rows[r],cx=x(r),cy=y(row.accuracy)
+   const info=r+'% kept · '+row.saved.toFixed(1)+'% saved · '+row.accuracy.toFixed(1)+'% accuracy'+(r===best?' · Best value':'')
+   const dot=svgPart(svg,'circle',{cx,cy,r:r===best?6:4,fill:r===best?'#b36200':'#284bc7',stroke:'white',tabindex:0,'aria-label':info})
+   dot.onfocus=dot.onmouseenter=()=>{
+    tip.textContent=info;tip.hidden=false
+    const scale=plot.clientWidth/width
+    tip.style.left=Math.max(0,Math.min(plot.clientWidth-tip.offsetWidth,cx*scale-10))+'px'
+    tip.style.top=(cy*scale+10)+'px'
+   }
+   dot.onblur=dot.onmouseleave=()=>tip.hidden=true
+   svgPart(svg,'text',{x:cx,y:cy+20,'text-anchor':r===100?'start':'middle','font-weight':r===best?700:400,class:'pointLabel'},r===100?'Full':r)
+  }
+ }
+ let spot={},spotTimer,spotRevision=0
+ const activeSpot=()=>['coarse','loading','detailed'].includes(spot.state)
+ function spotSources(){
+  const select=$('spotSource')
+  let count=0
+  try{if(historyPairs.length)count=dataset($('testSet').value).length}catch{}
+  for(const opt of select.options){
+   const restored=(activeSpot()||spot.state==='ready')&&opt.value===spot.source
+   const n=restored&&spot.count?spot.count:opt.value==='transcript'?count:spot.sources?.[opt.value]
+   opt.disabled=!n
+   opt.textContent=opt.textContent.split(' · ')[0]+' · '+(n||0)
+  }
+  if(!select.value||select.selectedOptions[0].disabled)select.value=[...select.options].find(o=>!o.disabled)?.value||''
+  $('spotStart').disabled=activeSpot()||!!modelState.problem||modelState.enabled===false||!!modelState.loading||!select.value||!$('spotModel').value||!$('spotGrader').value
+  $('spotWarning').textContent=modelState.enabled===false?'Use the default local endpoint to search.':modelState.problem?modelState.problem:!$('spotModel').value?'Download a GGUF model to start.':
+   $('spotModel').value===$('spotGrader').value?'A model grading itself is less reliable.':''
+ }
+ function spotModels(){
+  const files=modelState.files||[]
+  for(const id of ['spotModel','spotGrader']){
+   const el=$(id),old=el.value
+   el.replaceChildren(...files.map(key=>new Option(key,key)))
+   const selected=old||spot[id==='spotGrader'?'grader':'model']||(id==='spotModel'&&modelState.active)
+   if(files.includes(selected))el.value=selected
+   else if(id==='spotGrader'&&files.length>1)el.selectedIndex=files[0]===$('spotModel').value?1:0
+  }
+  spotSources()
+ }
+ $('spotSource').onchange=spotSources
+ $('spotModel').onchange=()=>{
+  const grader=$('spotGrader')
+  if(grader.options.length>1&&grader.value===$('spotModel').value)grader.selectedIndex=grader.selectedIndex?0:1
+  spotSources()
+ }
+ $('spotGrader').onchange=spotSources
+ $('testSet').addEventListener('input',spotSources)
+ function showSpot(){
+  const {state,coarse,detailed,error,progress:p={},elapsed}=spot
+  const running=activeSpot(),ready=state==='ready',done=state==='done'
+  $('spotRunning').hidden=!running;$('spotStop').disabled=!!spot.stopping
+  for(const el of $('spotSetup').querySelectorAll('select,input'))el.disabled=running||ready
+  $('spotMargin').disabled=$('spotWorth').disabled=running
+  $('spotStart').hidden=running||ready
+  $('spotStatus').textContent=running?[spot.stopping?'Stopping after this request':{coarse:'Quick look',loading:'Loading model',detailed:'Detailed search'}[state],p.stage==='held'&&'final check',p.action,p.rate&&p.rate+'% kept',p.total&&p.done+'/'+p.total,Math.floor(elapsed)+' s'].filter(Boolean).join(' · '):
+   error||({ready:'Quick look complete',stopped:'Stopped',done:'Detailed search complete'}[state]||'')
+  $('spotProgress').max=p.total||1
+  $('spotProgress').value=p.done||0
+  $('spotContinue').hidden=!ready&&!(done&&detailed.needs_check)
+  $('spotFinish').hidden=!ready
+  $('spotUse').hidden=!done
+  $('spotExport').hidden=!coarse||running
+  $('spotTiles').replaceChildren()
+  $('spotTip').hidden=true
+  $('spotPlot').replaceChildren($('spotTip'))
+  $('spotRows').replaceChildren()
+  $('spotTable').hidden=!coarse
+  $('spotNotes').replaceChildren()
+  spotSources()
+  if(!coarse)return
+  const result=done?detailed:coarse,notes=[]
+  const rate=r=>r==null?'None tested':r+'%'
+  if(done){
+   for(const [title,r] of [['Starts losing accuracy',result.starts_losing],['Lowest rate within '+spot.margin+' points',result.safe],['Best value',result.best]]){
+    const tile=document.createElement('article'),value=document.createElement('strong')
+    value.textContent=r==null?rate(r):r===100?'Full text':r+'% kept';tile.append(title,value)
+    const held=r!==result.starts_losing&&r!==100&&result.held_out[r]
+    if(held){
+     const note=document.createElement('small')
+     note.textContent=held.within_margin?'Passed the final check':'Did not pass the final check'
+     tile.append(note)
+    }
+    $('spotTiles').append(tile)
+   }
+   spotChart(result)
+   notes.push(result.clear_loss==null?'No clear accuracy loss detected.':'The loss is clearly beyond chance from '+rate(result.clear_loss)+' kept.')
+   $('spotUse').textContent=result.best===100?'Keep full text':'Use '+result.best+'% in Compare'
+   $('spotUse').disabled=result.best===100||result.needs_check
+   $('spotContinue').textContent='Run held-out check'
+   if(result.needs_check)notes.push('The new selection needs a held-out check. Click to run it.')
+   for(const [r,row] of Object.entries(result.held_out)){
+    if(+r!==100)notes.push('Final check on unused questions: '+r+'% kept scored '+row.accuracy.toFixed(1)+'%, full text '+result.held_out[100].accuracy.toFixed(1)+'%. That is '+(row.within_margin?'within':'outside')+' the allowed drop.')
+   }
+  }else{
+   const [lo,hi]=coarse.range
+   notes.push('The quick look stayed within '+spot.margin+' points down to '+coarse.safe+'% kept. The detailed search checks '+lo+'–'+hi+'% kept for the first drop.')
+   notes.push(coarse.missing+' uncached answers, plus the held-out check.')
+   const minutes=Math.max(1,Math.ceil(coarse.minutes))
+   $('spotContinue').textContent='Run detailed search (about '+minutes+(minutes===1?' minute)':' minutes)')
+  }
+  for(const [r,row] of Object.entries(result.rows).reverse()){
+   const tr=$('spotRows').insertRow()
+   for(const v of [+r===100?'Full text':rate(r),row.saved.toFixed(1)+'%'+(row.source==='server'?'':' (estimated)'),row.accuracy.toFixed(1)+'%',
+    row.difference.toFixed(1)+' ['+row.interval.map(n=>n.toFixed(1)).join(', ')+']',row.lost+' / '+row.gained])tr.insertCell().textContent=v
+  }
+  const skipped=Object.values(result.exclusions).reduce((a,b)=>a+b,0)
+  if(skipped)notes.push(skipped+(skipped===1?' question was':' questions were')+' left out because a request or grade failed.')
+  // The export keeps every caution. The page groups the repeated ones.
+  const says=text=>result.cautions.some(c=>c.includes(text))
+  if(says('grading itself'))notes.push('The model graded its own answers, which is less reliable.')
+  if(says('Too few questions'))notes.push('There were too few questions for a final check.')
+  if(says('interval still allows'))notes.push('A larger drop than allowed is still possible at the chosen rates.')
+  if(says('fewer than 100'))notes.push('With this few questions, differences of several points can be chance.')
+  for(const note of notes){
+   const item=document.createElement('li');item.textContent=note;$('spotNotes').append(item)
+  }
+ }
+ async function spotRequest(path='sweetspot',body){
+  clearTimeout(spotTimer)
+  const ticket=++spotRevision
+  try{
+   const response=await api(path,body)
+   if(ticket!==spotRevision)return
+   const initial=!spot.state||path==='sweetspot-start'
+   const finished=activeSpot()&&!['loading','coarse','detailed'].includes(response.state)
+   spot={sources:spot.sources,...response}
+   if(initial&&spot.model){
+    for(const key of ['source','model','grader','context','sample','margin'])$('spot'+key[0].toUpperCase()+key.slice(1)).value=spot[key]
+    $('spotWorth').value=spot.point_worth
+   }
+   showSpot()
+   if(finished)readModelState(true)
+  }catch(e){if(ticket===spotRevision)$('spotStatus').textContent=e.message}
+  if(ticket===spotRevision&&activeSpot())spotTimer=setTimeout(()=>spotRequest(),750)
+ }
+ function scoring(){
+  return {margin:$('spotMargin').valueAsNumber,point_worth:$('spotWorth').valueAsNumber}
+ }
+ $('spotStart').onclick=()=>{
+  const source=$('spotSource').value
+  const data={source,model:$('spotModel').value,grader:$('spotGrader').value,context:$('spotContext').valueAsNumber,sample:$('spotSample').valueAsNumber,...scoring()}
+  if(source==='transcript'){
+   data.history=historyPairs
+   try{data.questions=dataset($('testSet').value)}catch(e){$('spotStatus').textContent=e.message;return}
+  }
+  spotRequest('sweetspot-start',data)
+ }
+ $('spotContinue').onclick=()=>spotRequest('sweetspot-continue',scoring())
+ $('spotMargin').onchange=$('spotWorth').onchange=()=>{
+  if(spot.state==='done')spotRequest('sweetspot-continue',{...scoring(),recompute:true})
+ }
+ $('spotStop').onclick=$('spotFinish').onclick=()=>spotRequest('sweetspot-stop',{})
+ $('spotUse').onclick=()=>{
+  $('mode').value='reduce';$('level').value='custom';$('keep').value=spot.detailed.best
+  update();$('compareLink').click()
+ }
+ $('spotExport').onclick=()=>save('sweetspot',spot)
+ window.addEventListener('spotSources',spotSources)
+ window.addEventListener('spotModels',spotModels)
+ spotModels()
+ spotRequest()
  $('saveSet').onclick=()=>{
   try{save('questions',dataset($('testSet').value))}catch(e){status.textContent=e.message}
  }
