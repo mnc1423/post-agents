@@ -5,6 +5,12 @@
 !preprocessing/
 !preprocessing/**
 !dashboard.html
+!memory_dashboard.html
+!memory_benchmark/
+!memory_benchmark/**
+!tests/
+!tests/*.txt
+!tests/extended_demo_questions.json
 !settings.json
 !draft.txt
 !evidence.json

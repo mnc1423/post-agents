@@ -11,8 +11,7 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=3s CMD python -c "import 
 CMD ["python", "-m", "preprocessing.server"]
 
 FROM base AS dashboard
-ENV DASHBOARD_BIND=0.0.0.0 DASHBOARD_PORT=8766 POST_DATA=/data \
-    OLLAMA_URL=http://host.docker.internal:11434
+ENV DASHBOARD_BIND=0.0.0.0 DASHBOARD_PORT=8766 POST_DATA=/data
 COPY dashboard.py dashboard.html chain.py generation.py llm.py review.py ./
 COPY agents/ ./agents/
 COPY preprocessing/__init__.py preprocessing/settings.py preprocessing/client.py ./preprocessing/
@@ -29,3 +28,16 @@ CMD ["python","dashboard.py"]
 
 FROM dashboard AS standalone
 COPY preprocessing/ ./preprocessing/
+
+# Models run on a separate server, set with LOCAL_BASE_URL.
+FROM base AS memory-lab
+ENV MEMORY_BIND=0.0.0.0
+COPY *.py memory_dashboard.html settings.json ./
+COPY agents/ ./agents/
+COPY preprocessing/ ./preprocessing/
+COPY tests/*.txt tests/extended_demo_questions.json ./tests/
+COPY memory_benchmark/ ./memory_benchmark/
+USER 10001:10001
+EXPOSE 8768
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.getenv('MEMORY_PORT','8768')+'/downloads',timeout=3)"
+CMD ["python","memory_dashboard.py"]

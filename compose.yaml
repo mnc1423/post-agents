@@ -33,5 +33,28 @@ services:
     volumes:
       - loadout:/data
     restart: unless-stopped
+  # Models run elsewhere. Set LOCAL_BASE_URL to the server's address.
+  memory-lab:
+    build:
+      context: .
+      target: memory-lab
+    image: memory-lab:local
+    ports:
+      - "127.0.0.1:${MEMORY_PORT:-8768}:${MEMORY_PORT:-8768}"
+    environment:
+      MEMORY_PORT: ${MEMORY_PORT:-8768}
+      LOCAL_BASE_URL: ${LOCAL_BASE_URL:-http://host.docker.internal:1234/v1}
+      # Optional, for the Strategy planner.
+      HF_BASE_URL: ${HF_BASE_URL:-https://router.huggingface.co/v1}
+      HF_TOKEN: ${HF_TOKEN:-}
+      API_BASE_URL: ${API_BASE_URL:-https://api.openai.com/v1}
+      API_KEY: ${API_KEY:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CLAUDE_BASE_URL: ${CLAUDE_BASE_URL:-https://api.anthropic.com/v1}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
 volumes:
   loadout:
