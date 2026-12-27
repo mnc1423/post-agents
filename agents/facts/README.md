@@ -1,6 +1,6 @@
 # Fact check settings
 
-[Framework](../../README.md) · [Edit rules](config.json) · [Edit manifest](manifest.json) · [Implementation](agent.py)
+[Framework](../../docs/review.md) · [Edit rules](config.json) · [Edit manifest](manifest.json) · [Implementation](agent.py)
 
 Run from the project root with `python3 review.py draft.txt --agent facts --evidence evidence.json`. This command skips security and may print draft text.
 

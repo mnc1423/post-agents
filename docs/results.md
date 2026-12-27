@@ -1,0 +1,104 @@
+# Context reduction results
+
+[Back to the README](../README.md)
+
+Keeping 80% of the original text used about 14% fewer prompt tokens and scored 2–3 points
+below the full text. Auto performed about the same as that. Accuracy fell sharply at 40%.
+
+![Line graph of accuracy against prompt tokens saved for Qwen3.5 9B and Gemma 4 E4B. The first table below lists the values.](keep-rate-accuracy.svg)
+
+**Short conversations.** Five synthetic conversations of 10 turns, up to about 3,000 tokens,
+with 100 questions. Each question sees only the turns up to its own cutoff.
+
+| Context | Tokens saved | Qwen3.5 9B | Gemma 4 E4B |
+|---|---:|---:|---:|
+| Full text | 0% | 90/98 (91.8%) | 96/100 (96.0%) |
+| Auto, 85% kept on average | 12% | 88/98 (89.8%) | 94/100 (94.0%) |
+| Low compression, 80% kept | 14% | 87/98 (88.8%) | 94/100 (94.0%) |
+| Medium compression, 60% kept | 34% | 84/98 (85.7%) | 91/100 (91.0%) |
+| High compression, 40% kept | 54% | 73/98 (74.5%) | 76/100 (76.0%) |
+| Custom, 20% kept | 76% | 48/98 (49.0%) | 43/100 (43.0%) |
+| Most recent 80% of text | 22% | 72/98 (73.5%) | 81/100 (81.0%) |
+| Most recent 60% of text | 41% | 62/98 (63.3%) | 73/100 (73.0%) |
+
+**Longer conversations.** The two extended demos, about 11,000 prompt tokens on average,
+with 24 questions.
+
+| Context | Tokens saved | Qwen3.5 9B | Gemma 4 E4B |
+|---|---:|---:|---:|
+| Full text | 0% | 21/22 | 22/24 |
+| Auto, 79% kept on average | 16% | 21/22 | 22/24 |
+| Low compression, 80% kept | 15% | 21/22 | 22/24 |
+| Medium compression, 60% kept | 35% | 20/22 | 18/24 |
+| High compression, 40% kept | 56% | 19/22 | 19/24 |
+| Custom, 20% kept | 77% | 15/22 | 16/24 |
+| Most recent 80% of text | 20% | 15/22 | 17/24 |
+| Most recent 60% of text | 39–40% | 13/22 | 14/24 |
+
+**LongMemEval.** 100 of the 500 questions in the cleaned
+[LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) `oracle` file,
+sampled by question type. Unrelated chat sessions were added to bring each conversation to
+14,000–16,000 estimated tokens, so these scores cannot be compared with published ones.
+
+| Context | Tokens saved | Qwen3.5 9B | Change from full text (95% interval) |
+|---|---:|---:|---:|
+| Full text | 0% | 63/100 | |
+| Low compression, 80% kept | 20% | 71/100 | +8 (−0.4 to +16.1) |
+| Medium compression, 60% kept | 39% | 60/100 | −3 (−12.3 to +6.5) |
+
+Neither change is large enough to rule out chance. Preference questions and 20 conversations
+over 15,000 tokens were left out. Three runs that hit the 600-token answer limit count as wrong.
+Gemma 4 E4B graded the answers first. Its grading had clear errors, so Claude rechecked all 60
+questions with a wrong or failed verdict without seeing which context produced each answer.
+The 40 questions graded correct in every context were not rechecked.
+
+**Sweet spot search.** `sweetspot.py` on the 100 short-conversation questions, December 27, 2026, with
+Qwen3.5 9B answering and Gemma 4 E4B grading. The search used 68 questions, and 30 others were kept for a
+final check. Two were left out because grading failed.
+
+| Kept | Tokens saved | Correct | Change from full text (95% interval) |
+|---|---:|---:|---:|
+| Full text | 0% | 86.8% | |
+| 80% | 14% | 88.2% | +1.5 (−4.2 to +7.0) |
+| 75% | 18% | 86.8% | 0.0 (−6.3 to +6.3) |
+| 70% | 23% | 88.2% | +1.5 (−5.4 to +8.3) |
+| 65% | 28% | 79.4% | −7.4 (−15.8 to +1.6) |
+| 60% | 33% | 85.3% | −1.5 (−10.3 to +7.4) |
+| 55% | 39% | 82.4% | −4.4 (−12.1 to +3.6) |
+| 50% | 44% | 82.4% | −4.4 (−13.9 to +5.4) |
+| 45% | 49% | 75.0% | −11.8 (−21.2 to −1.7) |
+| 40% | 54% | 72.1% | −14.7 (−26.0 to −2.5) |
+
+Accuracy held down to 70% kept in the search, and the loss was beyond chance from 45%. The final check did not
+confirm 70% or 60%: each lost 2 of its 30 questions, a drop of 6.7 points (−16.6 to +4.1). Treat 70% as a
+candidate for this model, not a proven safe rate.
+
+What the results show:
+
+- Auto is a safe default, not a better one. It scored within about a point of Low on both question sets and
+  saved about the same. It left the whole text in place for 14 of the 100 questions, where the
+  conversation was still under 1,000 tokens.
+- Reducing across the conversation beat keeping only recent text. At 60% kept it used fewer
+  tokens than the most recent 80% and still scored higher on both question sets.
+- The percentage kept is measured in bytes. Token savings are smaller because the numbers and
+  names that remain use more tokens per character.
+- When needed text was removed, a model sometimes gave a wrong answer with confidence instead
+  of saying the information was missing.
+
+Limits of this test:
+
+- Neither Auto nor 80% is confirmed to be within 3 points of full text. On the 100-question set,
+  the 95% intervals for Auto run from −6.4 to +2.4 points for Qwen and from −6.2 to +2.3 for Gemma.
+  For 80% they run from −6.9 to +0.9 and from −6.2 to +2.3.
+- No conversation was long enough to reach Auto's context limit, so that part is untested here.
+- The scoring rules were adjusted using the 24 extended demo questions, so those results may
+  be optimistic. The 100-question set was not used for tuning.
+- Each question ran once per context at temperature 0. Each model graded the other's answers.
+  Some correct answers were marked wrong for leaving out extra detail in the reference.
+- Two of the 100 questions and two of the 24 are left out for Qwen because an answer or grade
+  failed in at least one context.
+
+Measured in December 2026 with local GGUF models (Qwen3.5 9B Q4_K_M, Gemma 4 E4B UD-Q5_K_XL),
+and one NVIDIA GPU with 8 GB of memory. The two tables above LongMemEval used the largest context
+tested that ran without slowing down: 32,768 tokens for Qwen and 131,072 for Gemma. LongMemEval
+and the sweet spot search used 20,480.

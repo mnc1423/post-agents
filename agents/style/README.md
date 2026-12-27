@@ -1,6 +1,6 @@
 # Behavior agent
 
-[Framework](../../README.md) · [Profile](config.json) · [Manifest](manifest.json)
+[Framework](../../docs/review.md) · [Profile](config.json) · [Manifest](manifest.json)
 
 The dashboard displays Behavior. Existing CLI commands, file paths and report keys still use `style`.
 
