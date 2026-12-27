@@ -6,11 +6,52 @@ from pathlib import Path
 from time import perf_counter
 
 from memory_dashboard import DEMO_FILES, parse
-from preprocessing.reduced_history.agent import reduce, units
+from preprocessing.reduced_history.agent import date_line, reduce, units
 from preprocessing.sliding_window.agent import render
 
 
 class ReducedTests(unittest.TestCase):
+    def test_document_cap_counts_paragraph_breaks(self):
+        history = [dict(user=f"Item {i} costs {i * 7}.", assistant="") for i in range(60)]
+        size = len("".join(turn["user"] for turn in history).encode())
+        for keep in range(5, 100, 5):
+            text = reduce(history, keep, document=True)["text"]
+            self.assertLessEqual(len(text.encode()), size * keep // 100)
+
+    def test_date_lines(self):
+        for line in ("[Session date: 2023/05/20 (Sat)]", "Date: May 3, 2026",
+                     "2026-05-03 14:20", "--- Monday, 4 March ---", "2026년 5월 3일 (일)",
+                     "일시: 오후 2시 30분", "Time: 9:30 PM", "2026-05-03T14:20:00Z"):
+            self.assertTrue(date_line(line), line)
+        for line in ("Doors open on May 3", "May 3. Doors open.", "Time: 12:30 lunch", "1"*100000):
+            self.assertFalse(date_line(line))
+
+    def test_date_cost(self):
+        date = "2026년 5월 3일 (일)"
+        fact = "Correction 8291 changed gate 73"
+        filler = "Thanks! "*60
+        for history, options in (
+            ([dict(user=date, assistant=fact+"\n"+filler)], {}),
+            ([dict(user=filler, assistant=date), dict(user=fact, assistant="OK")], dict(passages=True)),
+            ([dict(user=date+"\n"+fact+"\n"+filler, assistant="")], dict(document=True)),
+        ):
+            for limit in range(1, 32):
+                result = reduce(history, "auto", limit, **options)
+                text = result["text"]
+                self.assertLessEqual(len(text.encode()), 4*limit)
+                if fact in text:
+                    self.assertLess(text.index(date), text.index(fact))
+                    self.assertEqual(text.count(date), 1)
+            self.assertIn(fact, text)
+
+    def test_sections(self):
+        history = [dict(user="May 3\nThanks!\nMay 4\nCorrection 8765 changed to gate 51\n"+"OK! "*80,
+                        assistant="Thanks")]
+        for keep in range(1, 100):
+            text = reduce(history, keep)["text"]
+            if "8765" in text:
+                self.assertIn("May 4", text)
+
     def test_demos(self):
         for path in DEMO_FILES.values():
             history = parse(path.read_text(encoding="utf8"))

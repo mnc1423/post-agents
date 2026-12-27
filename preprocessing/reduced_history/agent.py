@@ -11,7 +11,28 @@ CHANGE = re.compile(r"\b(?:not|never|no|instead|correction|actually|wrong|change
 SOCIAL = re.compile(r'(?:thanks?|thank you|hello|hi|okay|ok|sure|감사합니다|고마워요|안녕하세요|네)[.!?。？！ ]*', re.I)
 
 
-def units(message):
+MONTH = r'(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?'
+DAY = r'\d{1,2}(?:st|nd|rd|th)?'
+DATE = rf"""(?:\d{{4}}[-./]\s*\d{{1,2}}[-./]\s*\d{{1,2}}\.?
+          |\d{{1,2}}[-./]\d{{1,2}}(?:[-./]\d{{2,4}})?
+          |(?:{MONTH}\s+{DAY}|{DAY}\s+{MONTH})(?:,?\s+\d{{4}})?
+          |(?:\d{{4}}년\s*)?\d{{1,2}}월\s*\d{{1,2}}일)"""
+TIME = r'(?:(?:오전|오후)\s*)?(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?|\d{1,2}시(?:\s*\d{1,2}분)?|\d{1,2}(?=\s*[ap]m))\s*(?:[ap]m)?'
+STAMP = re.compile(rf'(?:{DATE}(?:[T, ]+{TIME})?|{TIME})', re.I | re.X)
+LABEL = re.compile(r'^(?:session\s+)?(?:date(?:\s*(?:and|/)\s*time)?|time|day|timestamp|날짜|일시|시간|세션 날짜)\s*[:：=-]?\s*', re.I)
+BRACKETS = str.maketrans('[](){}<>', '        ')
+WEEKDAY = re.compile(r'\b(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b\.?|(?<!\w)[월화수목금토일](?:요일)?(?!\w)', re.I)
+
+
+def date_line(line):
+    if len(line) > 160 or not re.search(r'\d', line):
+        return False
+    clean = line.translate(BRACKETS).strip(' \t-—–')
+    clean = WEEKDAY.sub(' ', LABEL.sub('', clean)).strip(' \t,-—–')
+    return bool(STAMP.fullmatch(clean))
+
+
+def units(message, mark_date=None):
     fence = None
     for raw in message.splitlines(keepends=True):
         line = raw.rstrip('\r\n')
@@ -23,6 +44,9 @@ def units(message):
         elif line.lstrip().startswith(('~~~', '```')):
             fence = line.lstrip()[:3]
             block = [raw]
+        elif mark_date is not None and date_line(line):
+            mark_date()
+            yield line
         elif re.match(r'\s*(?:[-*+•] |\d+[.)] |[^:]{1,60}:\s)', line):
             yield line
         else:
@@ -69,8 +93,16 @@ def reduce(history, keep, limit=None, *, document=False, passages=False):
     if limit is not None:
         target = min(target, limit*4)
     capped = target < size
-    rows = [(i, role, text) for i, turn in enumerate(history)
-            for role in ("user", "assistant") for text in units(turn[role])]
+    dates = set()
+    rows = []
+
+    def mark_date():
+        dates.add(len(rows))
+
+    for i, turn in enumerate(history):
+        for role in ("user", "assistant"):
+            for text in units(turn[role], mark_date):
+                rows.append((i, role, text))
 
     def result(text, count, reason=None, chosen=None):
         used = len(text.encode())
@@ -102,8 +134,23 @@ def reduce(history, keep, limit=None, *, document=False, passages=False):
     def information(j):
         return sum(weights[w] * .5**min(seen[w], 10) for w in terms[j])
 
+    def charge(j, extra=None):
+        i, role, _ = rows[j]
+        if (i, role) in messages or (i, role) == extra:
+            return costs[j] + 1
+        same_turn = i in turns or (extra and extra[0] == i)
+        new_turn = 2 if not same_turn and (turns or extra) else 0
+        if document:
+            return costs[j] + new_turn
+        return costs[j] + len(role)+2 + int(bool(same_turn)) + new_turn
+
+    header = None
+    governs = []
     copies = set()
     for j, (i, role, text) in enumerate(rows):
+        if j in dates:
+            header = j
+        governs.append(None if header == j else header)
         cost = len(text.encode())
         costs.append(cost)
         factor = 2 if role == "user" else 1
@@ -122,16 +169,18 @@ def reduce(history, keep, limit=None, *, document=False, passages=False):
     heapq.heapify(heap)
     messages = set()
     turns = set()
-    selected = []
+    selected = set()
     while heap:
         _, index = heapq.heappop(heap)
         j = -index
-        i, role, text = rows[j]
-        key = i, role
-        # One separator inside a message, otherwise a label and any role break.
-        cost = costs[j] + (1 if key in messages else 0 if document else len(role)+2+int(i in turns))
-        if turns and i not in turns:
-            cost += 2
+        if j in selected:
+            continue
+        header = governs[j]
+        if header is not None and header not in selected:
+            cost = charge(header) + charge(j, rows[header][:2])
+        else:
+            header = None
+            cost = charge(j)
         if cost > target:
             continue
         # Repeats only lower a score, so stale scores are upper bounds. Accepting a near tie
@@ -142,14 +191,15 @@ def reduce(history, keep, limit=None, *, document=False, passages=False):
             heapq.heappush(heap, (-gain, index))
             continue
         target -= cost
-        selected.append(j)
-        messages.add(key)
-        turns.add(i)
-        seen.update(terms[j])
-        if auto:
-            kept += value
-            if kept >= goal:
-                break
+        for k in (j,) if header is None else (header, j):
+            selected.add(k)
+            messages.add(rows[k][:2])
+            turns.add(rows[k][0])
+            if auto:
+                kept += value if header is None else information(k)
+            seen.update(terms[k])
+        if auto and kept >= goal:
+            break
     groups = {}
     for j in sorted(selected):
         i, role, text = rows[j]
