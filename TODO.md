@@ -91,5 +91,31 @@ The [level test](docs/results.md) is the baseline for these steps. The graph sho
    not clearly improve answers. Test them again on long histories and reworded questions.
 6. Make Auto the default level instead of All facts.
 
+### Build the graph in steps
+
+Today one request per chunk returns complete facts, and nodes are only the names used in them. Names drift
+between requests, and links between distant turns are lost. Test two versions with the same model:
+
+- **Nodes first.** For each new turn, find nodes and reuse existing names. Then write facts from the new turn, using
+  the node list, a fixed list of relations and the 2 turns before it. Keep numbers and dates as values, not nodes.
+- **Facts first.** Keep the finished facts and quotes unchanged. Group names that mean the same thing, then link the
+  facts: replaces, because, or related. A wrong link can be dropped without losing a fact.
+
+Then replace old values when the same node and relation get a new one, and look again at nodes without facts.
+Add nodes turn by turn, so a question never uses facts from later turns. Check for different things merged under
+one name. Compare accuracy, tokens, replaced values and build time with the one-request graph from the same model.
+
+### Node vectors
+
+Facts and passages can already be searched by meaning in the test scripts. Nodes have no vectors of their own.
+
+- **Building.** For each new node, find the 10–20 most similar existing nodes and show only those to the model, which
+  decides whether one is the same. Never merge on similarity alone: "Dublin training" and "Toronto training" are
+  close but different. This keeps requests short when a graph has thousands of nodes.
+- **Answering.** Compare the question with the nodes, start from the closest ones and follow their links to facts and
+  passages. Embed the name with its main facts, because a name alone says little.
+
+Test answering first, since it reuses finished graphs. Do it only if graph links improve the answers.
+
 Rerun the 100 questions after each step and keep only the changes that help. Full text already scores about 91%, so
 also use harder questions: long histories, reworded questions, Korean, and facts that change several times.
