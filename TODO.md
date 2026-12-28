@@ -14,9 +14,11 @@ See the [guide](docs/agent-memory.md). Still to do:
   Today `relate` replaces the previous relations.
 - Add **manual corrections**: add, remove or change a relation. Store them apart from the built relations and apply
   them last, so a rebuild keeps them. Record who made each change, when and why.
-- A preference must never replace a requirement, permission or prohibition, whichever step finds the change.
-- Do not treat every new `amount` as a replacement. "40 desks" and "6 meeting rooms" are both true.
-- Import more than 500 turns from a file, and add a `relate` command.
+- Add a `relate` command.
+- Do not let a time replace a date. "March 21" followed by "afternoon start" is marked as replaced, because both are
+  `scheduled_for`.
+- Keep the speaker separate from people they mention. "I would prefer" was saved as a preference of Mina, who was
+  only named earlier.
 
 ### 2. Test runner
 

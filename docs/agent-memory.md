@@ -21,8 +21,9 @@ nodes, depths 1–3 follow object mentions and earlier links. The default is
 
 Fact IDs are `turn.ordinal`. `graph()` includes facts, links and the dashboard's
 node and relationship fields. Replacement marks are computed from links and
-changes to single-valued properties such as cost. A preference cannot supersede
-`requires`, `allowed`, `not_allowed` or `prefers`. Rebuild from scratch by replaying
+changes to single-valued properties such as cost. For `amount`, automatic replacement
+requires the same subject and the same words after removing numbers. A preference
+fact can supersede only an earlier preference. Rebuild from scratch by replaying
 the exported turns into an empty conversation.
 
 `context` returns the full transcript when it fits. Otherwise it prioritizes

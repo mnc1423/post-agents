@@ -4,6 +4,7 @@ from collections import defaultdict
 import json
 import math
 import os
+import re
 import sqlite3
 import sys
 from urllib.request import Request, urlopen
@@ -41,6 +42,19 @@ LINKS=('Link facts from new_facts to earlier_facts or to each other. Return a co
  'Types: "replaces" when the new fact gives a changed or corrected value for the same thing, so the old value is no longer true; '
  '"because" when the to fact is the reason for the from fact; "related" when both are needed to answer one likely question, such as parts of a total or a limit and what breaks it. '
  'Use "replaces" only when the old value is clearly out of date. Add only useful links, at most 25. Example: [{"from":"7.2","type":"replaces","to":"3.1"}]. Return [] if there are none.')
+
+
+NUMBER_WORDS = set('''zero one two three four five six seven eight nine ten eleven twelve thirteen
+    fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy
+    eighty ninety hundred thousand million billion trillion'''.split())
+
+
+def amount_words(value):
+    return tuple(w for w in re.findall(r'[^\W\d_]+', value.casefold()) if w not in NUMBER_WORDS)
+
+
+def valid_link(kind, src, dst):
+    return kind != 'replaces' or src['relation'] != 'prefers' or dst['relation'] == 'prefers'
 
 
 def record(fields):
@@ -329,8 +343,7 @@ class Memory:
                 continue
             if b not in earlier and (b not in new or kind == 'replaces'):
                 continue
-            if kind == 'replaces' and by_id[a]['relation'] == 'prefers' and by_id[b]['relation'] in (
-                    'requires', 'not_allowed', 'prefers', 'allowed'):
+            if not valid_link(kind, by_id[a], by_id[b]):
                 continue
             links[self.c, a, kind, b] = None
         return list(links)[:25]
@@ -393,6 +406,7 @@ class Memory:
     def _evidence(self, end):
         fs, links = self._facts(end), self._links(end)
         at = {f['id']: f for f in fs}
+        links = [r for r in links if valid_link(r['type'], at[r['src']], at[r['dst']])]
         changes = {}
         for link in links:
             if link['type'] == 'replaces':
@@ -401,6 +415,8 @@ class Memory:
         latest = {}
         for f in reversed(fs):
             key = f['key'], f['relation']
+            if f['relation'] == 'amount':
+                key += (amount_words(f['object']),)
             later = latest.get(key)
             if f['relation'] in CURRENT and later and later['turn'] > f['turn']:
                 if name_key(later['object']) != name_key(f['object']):
@@ -561,7 +577,7 @@ def main():
                 else:
                     with open(a.file, encoding='utf-8') as stream:
                         transcript = stream.read()
-                history = parse(transcript)
+                history = parse(transcript, limit=None)
                 old = m._rows('SELECT user,assistant FROM turns WHERE c=? ORDER BY turn')
                 if history[:len(old)] != old:
                     raise ValueError('Transcript differs from or is shorter than the archived turns.')

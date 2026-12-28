@@ -178,3 +178,36 @@ class MemoryTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertNotIn('Traceback', result.stderr)
         self.assertEqual(self.m.stats()['turns'], 2)
+
+    def test_amounts(self):
+        self.build('Office amount 40 desks', 'Office amount 6 meeting rooms', 'Office amount 45 desks',
+                   'Office amount 40 desks', 'Annex amount 50 desks')
+        self.assertEqual([f.get('superseded_by') for f in self.m.graph()['facts']],
+                         [3, None, 4, None, None])
+
+    def test_amount_words_and_numbers(self):
+        self.build('Plan amount three sessions', 'Plan amount five sessions',
+                   'Plan amount $1,200.50', 'Plan amount 25%', 'Plan amount 30',
+                   'Plan amount 책상 40개', 'Plan amount 회의실 6개', 'Plan amount 책상 45개')
+        self.assertEqual([f.get('superseded_by') for f in self.m.graph()['facts']],
+                         [2, None, 4, 5, None, 8, None, None])
+
+    def test_preference_links(self):
+        self.links = [{'from': '3.1', 'to': target, 'type': 'replaces'} for target in ('1.1', '2.1')]
+        stats = self.build('Atlas is red', 'Atlas prefers blue', 'Atlas prefers green')
+        self.assertEqual(stats['links'], 1)
+        self.m.db.execute("INSERT INTO links VALUES('chat','3.1','replaces','1.1')")
+        graph = self.m.graph()
+        self.assertEqual(graph['links'], self.links[1:])
+        self.assertNotIn('superseded_by', graph['facts'][0])
+        self.assertEqual(graph['facts'][1]['replacement'], 'green')
+
+    def test_long_import(self):
+        from memory_dashboard import parse
+        source = ''.join(f'Turn {i} - User\nHello\nTurn {i} - Agent\nHi\n' for i in range(1, 502))
+        with self.assertRaisesRegex(ValueError, 'Use 1–500 paired turns in the demo format'):
+            parse(source)
+        result = subprocess.run([sys.executable, 'agent_memory.py', 'add', '--db', str(self.path),
+                                 '--conversation', 'chat'], input=source, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.m.stats()['turns'], 501)

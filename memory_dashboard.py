@@ -36,11 +36,12 @@ DEMO_FILES = {
 }
 
 
-def parse(text):
+def parse(text, limit=500):
     parts = re.split(r"(?im)^Turn +(\d+) +[—–-] +(User|Agent|Assistant)[ \t]*\n",
                      text.replace("\r\n", "\n").split("End of demo conversation.")[0])[1:]
-    if not parts or len(parts) % 6 or len(parts) > 3000:
-        raise ValueError("Use 1–500 paired turns in the demo format.")
+    if not parts or len(parts) % 6 or (limit is not None and len(parts) > 6*limit):
+        count = "at least 1" if limit is None else f"1–{limit}"
+        raise ValueError(f"Use {count} paired turns in the demo format.")
     history = []
     for i in range(0, len(parts), 6):
         n, role, user, m, reply, answer = parts[i:i+6]
