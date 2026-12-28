@@ -1,5 +1,54 @@
 # Todo
 
+## Milestones
+
+The goal is one tool that builds knowledge graphs, runs the tests and gives agents a memory that saves tokens.
+RAG here means word and vector search over the original passages, without a graph.
+
+### 1. Agent memory core
+
+`agent_memory.py` stores turns, nodes, facts and relations, and assembles a context within a token budget.
+See the [guide](docs/agent-memory.md). Still to do:
+
+- Save relations as **named versions**, so different depths, prompts and models can be compared on the same nodes.
+  Today `relate` replaces the previous relations.
+- Add **manual corrections**: add, remove or change a relation. Store them apart from the built relations and apply
+  them last, so a rebuild keeps them. Record who made each change, when and why.
+- A preference must never replace a requirement, permission or prohibition, whichever step finds the change.
+- Do not treat every new `amount` as a replacement. "40 desks" and "6 meeting rooms" are both true.
+- Import more than 500 turns from a file, and add a `relate` command.
+
+### 2. Test runner
+
+- Run question sets against any mix of methods: full text, RAG, graph only, and RAG with a graph.
+- Resume after a stop, and answer identical prompts only once.
+- Show a comparison table with accuracy by question type, and list unclear grades for a person to check.
+- Count tokens for building as well as answering.
+- Draw the line chart of current outcomes from the saved results.
+- Include questions with no answer and questions based on a wrong assumption.
+- Compare answer instructions as well as methods. "If evidence is missing, say so" made Qwen 9B refuse questions
+  it could answer.
+
+### 3. Strategy builder
+
+Connect the [strategy builder](#strategy-builder) to the memory layers and measure its choices with the test runner.
+Use RAG by default, and add the graph only for the kinds of question where it beats RAG at the same token count.
+
+### 4. Memory lab
+
+Show the outcomes chart, the chosen strategy and why, and let people correct relations.
+
+### 5. Connect an agent
+
+Save each turn and request a context from a running agent, first with a local model.
+
+### Before enterprise use
+
+- Histories of 1,000 or more turns, and Korean conversations.
+- Memory shared across conversations, with access limits.
+- Deleting one person's data from the turns, facts, relations, vectors and corrections.
+- A server database. Keep storage code separate from the rest so it can be swapped.
+
 ## Layered conversation memory
 
 Use separate short-term and long-term memory, kept in sync from one source.

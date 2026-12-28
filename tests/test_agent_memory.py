@@ -1,0 +1,180 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from agent_memory import Memory
+from strategy_builder import tokens
+
+OPTIONS = dict(model='fake')
+
+
+class MemoryTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)/'memory.db'
+        self.m = Memory(self.path, 'chat', embedding_base_url='')
+        self.addCleanup(self.m.db.close)
+        self.calls = []
+        self.fail = None
+        self.links = []
+        mock = patch('agent_memory.llm.request', side_effect=self.reply)
+        mock.start()
+        self.addCleanup(mock.stop)
+
+    def reply(self, opts, path, body):
+        self.assertFalse(self.m.db.in_transaction)
+        payload = json.loads(body['messages'][1]['content'])
+        self.calls.append(payload)
+        if 'new_facts' in payload:
+            if self.fail == 'links':
+                raise ValueError('offline')
+            result = self.links
+        else:
+            text = payload['new_turn']['user']
+            if text == self.fail:
+                raise ValueError('offline')
+            s, r, o = text.split(' ', 2)
+            if 'existing_nodes' in payload:
+                result = [s]
+            else:
+                result = [dict(subject=s, relation=r, object=o, quote=text),
+                          dict(subject=s, relation=r, object='invented', quote=text),
+                          dict(subject=s, relation=r, object=o, quote='fake')]
+        return dict(choices=[dict(message=dict(content=json.dumps(result)))])
+
+    def build(self, *messages, **kwargs):
+        for msg in messages:
+            self.m.add_turn(msg, 'ok')
+        stats = self.m.build(OPTIONS, **kwargs)
+        self.assertEqual(stats['failed'], [])
+        return stats
+
+    def test_resume_and_append(self):
+        self.fail = 'fee cost ten'
+        self.m.add_turn(self.fail, 'ok')
+        self.m.add_turn('fee cost twenty', 'ok')
+        stats = self.m.build(OPTIONS)
+        self.assertEqual(stats['failed'], [dict(turn=1, step='facts', error='offline')])
+        self.assertEqual(stats['facts'], 1)
+        self.assertEqual(len(self.calls), 5)
+        self.m.db.close()
+        self.m = Memory(self.path, 'chat', embedding_base_url='')
+        self.addCleanup(self.m.db.close)
+        self.calls.clear()
+        self.fail = None
+        self.assertEqual(self.build()['facts'], 2)
+        self.assertEqual(len(self.calls), 3)
+        self.assertIn('1.1', self.calls[-1]['earlier_facts'])
+        self.calls.clear()
+        self.build()
+        self.assertFalse(self.calls)
+        self.build('fee cost thirty')
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(self.calls[0]['existing_nodes'], ['fee'])
+        with Memory(self.path, 'other') as other:
+            self.assertEqual(other.stats()['turns'], 0)
+
+    def test_retry_relations_only(self):
+        self.fail = 'links'
+        self.m.add_turn('Atlas cost ten', 'ok')
+        self.m.add_turn('Atlas cost twenty', 'ok')
+        self.assertEqual(self.m.build(OPTIONS)['failed'][0]['step'], 'relations')
+        self.fail = None
+        self.calls.clear()
+        self.build()
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn('new_facts', self.calls[0])
+        self.assertEqual(self.m.graph()['facts'][0]['superseded_by'], 2)
+
+    def test_node_limit(self):
+        self.build('Early is secret', *(f'N{i} is value' for i in range(42)), 'Goal includes secret')
+        shown = [p['existing_nodes'] for p in self.calls if 'existing_nodes' in p][-1]
+        self.assertEqual(len(shown), 40)
+        self.assertTrue({'Early', 'N41', 'N40'} <= set(shown))
+
+    def test_linked_passage(self):
+        self.links = [{'from': '2.1', 'to': '1.1', 'type': 'because'}]
+        self.build('Transit status delayed', 'Transit cost fifteen')
+        self.m.add_turn('padding '*300, 'ok')
+        text, info = self.m.context('fifteen', 120, recent=0, facts=0)
+        self.assertIn('Transit status delayed', text)
+        self.assertEqual(len(info['passages']), 2)
+
+    def test_depth_and_causality(self):
+        self.build('Cedar located_at Rome', 'Birch includes Cedar', 'Oak requires Birch',
+                   'Oak cost seven', 'Oak cost nine', depth=0)
+        original = self.m._facts(5)
+        for depth in range(3):
+            if depth:
+                self.calls.clear()
+                self.assertFalse(self.m.relate(OPTIONS, depth=depth)['failed'])
+            query = next(p for p in self.calls if '4.1' in p.get('new_facts', {}))
+            self.assertEqual(set(query['earlier_facts']), set(['3.1', '2.1', '1.1'][:depth+1]))
+            self.assertEqual(original, self.m._facts(5))
+
+    def test_vectors(self):
+        seen = []
+        def embed(batch):
+            self.assertFalse(self.m.db.in_transaction)
+            seen.extend(batch)
+            return [[1, 0] if 'Cedar' in x or 'Oak' in x else [0, 1] for x in batch]
+        self.m.embed = embed
+        self.m.model = 'test'
+        self.build('Cedar located_at Rome', 'Oak cost seven', node_search='vector')
+        self.assertIn('1.1', self.calls[-1]['earlier_facts'])
+        self.assertTrue(any(s.startswith('task:') for s in seen))
+        self.m.relate(OPTIONS, node_search='both')
+        self.assertEqual(len(seen), len(set(seen)))
+
+    def test_links_and_replacements(self):
+        self.links = [{'from': '2.1', 'to': '1.1', 'type': 'replaces'},
+                      {'from': '2.1', 'to': '2.1', 'type': 'because'},
+                      {'from': '1.1', 'to': '2.1', 'type': 'related'},
+                      {'from': '4.1', 'to': '3.1', 'type': 'replaces'}]
+        stats = self.build('Atlas requires red', 'Atlas prefers blue', 'gate is open', 'gate is closed')
+        self.assertEqual(stats['links'], 1)
+        fs = self.m.graph()['facts']
+        self.assertNotIn('superseded_by', fs[0])
+        self.assertEqual(fs[2]['superseded_by'], 4)
+        self.m.add_turn('padding '*300, 'ok')
+        text, info = self.m.context('gate open', 100, recent=0)
+        self.assertIn('(until t4, then: closed)', text)
+        self.assertIn('3.1', info['facts'])
+        self.assertIn('gate is open', text)
+
+    def test_archive_and_budget(self):
+        self.m.add_turn('Seoul address', '서울 강남구')
+        self.m.add_turn('한글 '*160, '답 '*50)
+        self.m.add_turn('  last  ', 'fine')
+        full, _ = self.m.context('', 9999)
+        self.assertIn('User:   last  ', full)
+        self.assertIn('서울 강남구', full)
+        text, info = self.m.context('Seoul', 40, recent=1)
+        self.assertIn('Seoul address', text)
+        self.assertTrue(info['passages'])
+        self.assertIn('[…]', self.m.context('', 40)[0])
+        for budget in range(tokens(full)+1):
+            text, info = self.m.context('서울', budget)
+            self.assertLessEqual(tokens(text), budget)
+            self.assertEqual(tokens(text), sum(info['layers'].values()))
+
+    def test_cli(self):
+        def add(source):
+            return subprocess.run([sys.executable, 'agent_memory.py', 'add', '--db', str(self.path),
+                                   '--conversation', 'chat'], input=source, text=True, capture_output=True)
+        first = 'Turn 1 - User\nHello\nTurn 1 - Agent\nHi\n'
+        more = first+'Turn 2 - User\nOkay\nTurn 2 - Assistant\nYes\n'
+        for source, n in [(first, 1), (first, 0), (more, 1)]:
+            result = add(source)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)['added'], n)
+        for source in (first, more.replace('Hello', 'Bye')):
+            result = add(source)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn('Traceback', result.stderr)
+        self.assertEqual(self.m.stats()['turns'], 2)
