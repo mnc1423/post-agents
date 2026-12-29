@@ -58,6 +58,18 @@ passages found by word search scored 89.7% and saved 53%, but that method is not
 90.7% on the same 97 questions. Strategy suggestions have not been measured. See
 [all results and limits](docs/results.md).
 
+### RAG and knowledge graphs compared
+
+![Dot chart of correct answers out of 60 for six context methods, with Qwen3.5 9B and Qwen4 35B.](docs/longmemeval-methods.svg)
+
+RAG here means finding original passages by words and embeddings. The graph methods add linked facts to the same
+search. No graph method clearly beat RAG, and most of these differences can be chance.
+
+These 60 [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) questions use histories of about
+15,000 tokens. The standard histories have about 115,000, so this does not show how the methods compare on long ones.
+The RAG and graph versions come from test scripts and are not in Memory lab yet. See
+[the table and limits](docs/results.md#rag-and-knowledge-graphs-on-longmemeval).
+
 ## Documentation
 
 | Guide | Covers |

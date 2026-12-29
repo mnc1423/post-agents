@@ -151,3 +151,29 @@ Measured in December 2026 with local GGUF models (Qwen3.5 9B Q4_K_M, Gemma 4 E4B
 and one NVIDIA GPU with 8 GB of memory. The two tables above LongMemEval used the largest context
 tested that ran without slowing down: 32,768 tokens for Qwen and 131,072 for Gemma. LongMemEval
 and the sweet spot search used 20,480. The Knowledge graph and search tests used 32,768.
+
+## RAG and knowledge graphs on LongMemEval
+
+![Dot chart of correct answers out of 60 for six context methods. The table below lists the values.](longmemeval-methods.svg)
+
+60 questions: 10 each of five question types and 10 with no answer in the history. Qwen4 35B-A3B (4-bit) built
+the graphs. Qwen3.5 9B and Qwen4 answered.
+
+| Context | Average tokens | Qwen3.5 9B | Qwen4 35B |
+|---|---:|---:|---:|
+| Full history | 15,045 | 45/60 | 59/60 |
+| RAG: passages found by words and embeddings | 3,053 | 51/60 | 55/60 |
+| Nodes and facts | 3,111 | 50/60 | 57/60 |
+| Nodes, facts and relations | 3,110 | 46/60 | 53/60 |
+| Relations, with vector node search when linking | 3,110 | 48/60 | 51/60 |
+| Relations, starting from word matches | 3,111 | 51/60 | 57/60 |
+
+- No gap between RAG and a graph method is large enough to rule out chance.
+- **The histories are short.** They come from the `oracle` file, which holds only the sessions needed for each
+  question, plus unrelated chat up to about 15,000 tokens. The standard histories have about 115,000 tokens.
+  The needed messages were in the RAG context for about 48 of the 50 answerable questions, which left little for a
+  graph to add.
+- Dates are listed once at the top of the context, not beside each message. Both models sometimes used the wrong date.
+- Claude graded the answers with the method names hidden. Nine Qwen3.5 9B answers hit the 800-token limit and
+  count as wrong.
+- Each question ran once per context at temperature 0, on December 28, 2026.
