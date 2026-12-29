@@ -26,8 +26,22 @@ requires the same subject and the same words after removing numbers. A preferenc
 fact can supersede only an earlier preference. Rebuild from scratch by replaying
 the exported turns into an empty conversation.
 
-`context` returns the full transcript when it fits. Otherwise it prioritizes
-recent turns (default 2), quoted facts (default 8), then original passages.
+`context` returns the full transcript when it fits. Otherwise it keeps
+the last two turns by default and searches older passages. Word matches
+(BM25) and vector similarity have equal weight when embeddings are available.
+It takes the highest-ranked passages that fit and prints them in archive order.
+
+By default, `user_first='auto'` gives the user's messages extra weight.
+It turns this off for questions about what the assistant said. Otherwise,
+the user's messages can crowd out the assistant's answers. The rule only
+recognises English phrases such as “you”, “your”, “remind me” and “last chat”.
+Pass `user_first=True` or `False` to force it on or off. The breakdown reports
+`user_first` as false for a full transcript.
+
+Graph retrieval is experimental and off by default (`facts=0`). Set `facts`
+to a positive limit to include quoted facts after recent turns and use
+their source passages as another ranking signal.
+
 Budgets use the repo estimate of one token per four UTF-8 bytes rounded up.
 The breakdown lists layer costs, shortened turns, selected IDs and omissions.
 Passages are numbered from 1 in archive order, skipping blank blocks.
@@ -48,6 +62,9 @@ python3 agent_memory.py context --db memory.db --conversation trip --question "W
 python3 agent_memory.py stats --db memory.db --conversation trip
 python3 agent_memory.py export --db memory.db --conversation trip > trip.json
 ```
+
+The `context` defaults are `--budget 5000`, `--recent 2`, `--facts 0` and
+`--user-first auto`. Use `--user-first on` or `--user-first off` to override the rule.
 
 Supply the complete dashboard transcript on each import (file or stdin).
 Use paired `Turn 1 - User` and `Turn 1 - Assistant` headings on separate

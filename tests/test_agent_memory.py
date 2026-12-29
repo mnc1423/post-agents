@@ -101,7 +101,7 @@ class MemoryTest(unittest.TestCase):
         self.links = [{'from': '2.1', 'to': '1.1', 'type': 'because'}]
         self.build('Transit status delayed', 'Transit cost fifteen')
         self.m.add_turn('padding '*300, 'ok')
-        text, info = self.m.context('fifteen', 120, recent=0, facts=0)
+        text, info = self.m.context('fifteen', 120, recent=0, facts=1)
         self.assertIn('Transit status delayed', text)
         self.assertEqual(len(info['passages']), 2)
 
@@ -142,10 +142,65 @@ class MemoryTest(unittest.TestCase):
         self.assertNotIn('superseded_by', fs[0])
         self.assertEqual(fs[2]['superseded_by'], 4)
         self.m.add_turn('padding '*300, 'ok')
-        text, info = self.m.context('gate open', 100, recent=0)
+        text, info = self.m.context('gate open', 100, recent=0, facts=8)
         self.assertIn('(until t4, then: closed)', text)
         self.assertIn('3.1', info['facts'])
         self.assertIn('gate is open', text)
+
+    def test_user_first(self):
+        self.m.add_turn('I spend money', 'spend')
+        self.m.add_turn('padding '*80, 'ok')
+        for question, active in [('How much did I spend?', True), ('yourself-free spend', True),
+                                 ('What did you recommend?', False), ('our previous conversation', False)]:
+            _, info = self.m.context(question, 12, recent=0)
+            self.assertEqual(info['user_first'], active)
+            if active:
+                self.assertEqual(info['passages'], [1])
+        _, info = self.m.context('spend', 12, recent=0, user_first=False)
+        self.assertEqual(info['passages'], [2])
+        self.assertFalse(self.m.context('spend', 999)[1]['user_first'])
+        for value in ('on', 1, None):
+            with self.assertRaises(ValueError):
+                self.m.context('spend', 999, user_first=value)
+        output = subprocess.check_output([sys.executable, 'agent_memory.py', 'context', '--db', str(self.path),
+                                          '--conversation', 'chat', '--question', 'spend', '--recent', '0',
+                                          '--budget', '12', '--user-first', 'off'])
+        self.assertEqual(json.loads(output)['breakdown']['passages'], [2])
+
+    def test_passage_order_and_cost(self):
+        self.m.add_turn('train to 서울', 'train')
+        self.m.add_turn('train train', 'late train')
+        self.m.add_turn('padding '*80, 'ok')
+        for budget in range(60):
+            text, info = self.m.context('train', budget, recent=0, user_first=False)
+            self.assertLessEqual(tokens(text), budget)
+            self.assertEqual(tokens(text), sum(info['layers'].values()))
+        self.assertEqual(info['passages'], [1, 2, 3, 4])
+        self.assertLess(text.index('train to 서울'), text.index('train train'))
+
+    def test_equal_search_weights(self):
+        self.m.add_turn('train', 'train ticket')
+        self.m.add_turn('padding '*80, 'ok')
+        self.m.model = 'test'
+        self.m.embed = lambda batch: [[1, 0] if 'ticket' in s or s.startswith(self.m.query)
+                                      else [0, 1] for s in batch]
+        _, info = self.m.context('train', 13, recent=0, user_first=False)
+        self.assertEqual(info['passages'], [1])
+
+    def test_no_facts(self):
+        self.m.add_turn('Transit cost fifteen', 'ok')
+        self.m.add_turn('Bus status delayed', 'ok')
+        self.m.add_turn('Bus route '+'padding '*80, 'ok')
+        self.links = [{'from': '2.1', 'to': '1.1', 'type': 'because'}]
+        before = self.m.context('fifteen', 40, recent=0)[0]
+        self.build()
+        self.assertEqual(self.m.context('fifteen', 40, recent=0)[0], before)
+        seen = []
+        self.m.model = 'test'
+        self.m.embed = lambda batch: seen.extend(batch) or [[1, 0]]*len(batch)
+        self.m.context('fifteen', 40, recent=0, facts=0)
+        self.assertEqual(seen.count(self.m.query+'fifteen'), 1)
+        self.assertEqual([s for s in seen if 'Transit' in s], [self.m.doc+'Transit cost fifteen'])
 
     def test_archive_and_budget(self):
         self.m.add_turn('Seoul address', '서울 강남구')

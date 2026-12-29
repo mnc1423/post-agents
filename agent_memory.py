@@ -264,10 +264,13 @@ class Memory:
                   for k, v in zip(docs, vectors[len(queries):])}
         return sorted(scores, key=scores.get, reverse=True)
 
-    def _rank(self, question, docs):
+    def _words(self, question, docs):
         rows = [dict(id=k, text=s) for k, s in docs.items()]
         hits = scored(rows, set(terms(question))-graph_context.STOP)
-        words = [r['id'] for r in sorted(hits, key=lambda r: -r['score'])]
+        return [r['id'] for r in sorted(hits, key=lambda r: -r['score'])]
+
+    def _rank(self, question, docs):
+        words = self._words(question, docs)
         if not self.embed or not docs:
             return words
         return fuse((.6, words), (1, self._nearest([question], docs, self.query)))
@@ -441,9 +444,14 @@ class Memory:
         return dict(nodes=list(nodes.values()), relationships=edges, conflicts=[], skipped=[],
                     facts=list(at.values()), links=[{'from': r['src'], 'type': r['type'], 'to': r['dst']} for r in links])
 
-    def context(self, question, budget, recent=2, facts=8):
+    def context(self, question, budget, recent=2, facts=0, *, user_first='auto'):
         if not isinstance(question, str):
             raise ValueError('Enter a text question.')
+        if user_first == 'auto':
+            pattern = r'\b(you|your|remind me|(?:previous|last|earlier) (?:conversation|chat))\b'
+            user_first = not re.search(pattern, question, re.I)
+        elif type(user_first) != bool:
+            raise ValueError("user_first must be 'auto', True or False.")
         if any(type(n) != int or n < 0 for n in (budget, recent, facts)):
             raise ValueError('Budget, recent and facts must be nonnegative integers.')
         history = self._rows('SELECT user,assistant FROM turns WHERE c=? ORDER BY turn')
@@ -462,17 +470,20 @@ class Memory:
         text = ''
 
         def finish():
-            turns = sorted(set(used['turns']) | {at[i]['turn'] for i in used['facts']} |
-                           {passages[i]['turn'] for i in used['passages']})
+            recent_ids = set(used['turns'])
+            selected = set(used['passages'])
+            turns = (recent_ids | {at[i]['turn'] for i in used['facts']} |
+                     {passages[i]['turn'] for i in selected})
             omitted = dict(turns=[i for i in range(1, end+1) if i not in turns],
                            facts=[i for i in at if i not in used['facts']],
-                           passages=[i for i, b in passages.items() if i not in used['passages']
-                                     and b['turn'] not in used['turns']])
+                           passages=[i for i, b in passages.items() if i not in selected
+                                     and b['turn'] not in recent_ids])
             return text, dict(tokens=tokens(text), layers=costs, shortened=shortened,
-                              recent=used['turns'], turns=turns, facts=used['facts'],
-                              passages=used['passages'], omitted=omitted)
+                              recent=used['turns'], turns=sorted(turns), facts=used['facts'],
+                              passages=used['passages'], user_first=user_first, omitted=omitted)
 
         if tokens(whole) <= budget:
+            user_first = False
             text = whole
             used['turns'] = list(range(1, end+1))
             costs['recent'] = tokens(text)
@@ -498,52 +509,75 @@ class Memory:
         if len(used['turns']) < end-split or shortened or tokens(text) >= budget:
             return finish()
 
-        def append(layer, heading, line, i):
+        def append(layer, heading, lines, limit=None):
             nonlocal text
-            prefix = '\n' if used[layer] else ('\n\n' if text else '')+heading+'\n'
-            candidate = text+prefix+line
-            if tokens(candidate) <= budget:
-                costs[layer] += tokens(candidate)-tokens(text)
-                text = candidate
-                used[layer].append(i)
+            prefix = ('\n\n' if text else '')+heading+'\n'
+            space = budget*4-len((text+prefix).encode())
+            chosen = {}
+            for i, line in lines:
+                size = len(line.encode())+bool(chosen)
+                if size <= space:
+                    chosen[i] = line
+                    space -= size
+                    if len(chosen) == limit:
+                        break
+            if chosen:
+                ids = sorted(chosen) if layer == 'passages' else list(chosen)
+                before = tokens(text)
+                text += prefix+'\n'.join(chosen[i] for i in ids)
+                costs[layer] = tokens(text)-before
+                used[layer] = ids
 
-        docs = {i: f"{f['subject']} {f['relation'].replace('_',' ')} {f['object']} {f['quote']}"
-                for i, f in at.items()}
-        best = self._rank(question, docs)
-        neighbours = defaultdict(list)
-        for r in links:
-            neighbours[r['src']].append(r['dst'])
-            neighbours[r['dst']].append(r['src'])
-        related = [j for i in best[:5] for j in neighbours[i]]
-        order = list(dict.fromkeys(best[:5]+related+best))
-        for i in order:
-            if len(used['facts']) >= facts:
-                break
-            f = at[i]
-            if f['turn'] > split:
-                continue
-            line = graph_context.render([f], True, [], '').removeprefix('Facts:\n')
-            if 'superseded_by' in f:
-                line = line.removesuffix(' (later replaced)')+f" (until t{f['superseded_by']}, then: {f['replacement']})"
-            append('facts', 'Facts:', line, i)
         archive = {i: b['text'] for i, b in passages.items() if b['turn'] <= split}
-        direct = self._rank(question, archive)
-        sources = defaultdict(list)
-        for j in archive:
-            sources[passages[j]['turn'], passages[j]['speaker']].append(j)
-        mapped = []
-        for i in order:
-            f = at[i]
-            candidates = sources[f['turn'], f['speaker']]
-            hit = next((j for j in candidates if f['quote'] in archive[j]), None)
-            if hit is None and candidates:
-                words = set(terms(f['quote']))
-                hit = max(candidates, key=lambda j: len(words.intersection(terms(archive[j]))))
-            if hit:
-                mapped.append(hit)
-        for j in fuse((1, direct), (1, mapped)):
-            b = passages[j]
-            append('passages', 'Original passages:', f"[t{b['turn']}] {b['speaker'].title()}: {b['text']}", j)
+        orders = [self._words(question, archive)]
+        if self.embed and archive:
+            orders.append(self._nearest([question], archive, self.query))
+        signals = [(1, order) for order in orders]
+        if user_first:
+            signals.extend((1, [i for i in order if passages[i]['speaker'] == 'user']) for order in orders)
+
+        if facts:
+            docs = {i: f"{f['subject']} {f['relation'].replace('_',' ')} {f['object']} {f['quote']}"
+                    for i, f in at.items()}
+            best = self._rank(question, docs)
+            neighbours = defaultdict(list)
+            for r in links:
+                neighbours[r['src']].append(r['dst'])
+                neighbours[r['dst']].append(r['src'])
+            related = [j for i in best[:5] for j in neighbours[i]]
+            order = list(dict.fromkeys(best[:5]+related+best))
+
+            def fact_lines():
+                for i in order:
+                    f = at[i]
+                    if f['turn'] > split:
+                        continue
+                    line = graph_context.render([f], True, [], '').removeprefix('Facts:\n')
+                    if 'superseded_by' in f:
+                        line = line.removesuffix(' (later replaced)')+f" (until t{f['superseded_by']}, then: {f['replacement']})"
+                    yield i, line
+            append('facts', 'Facts:', fact_lines(), facts)
+
+            sources = defaultdict(list)
+            for j in archive:
+                sources[passages[j]['turn'], passages[j]['speaker']].append(j)
+            mapped = []
+            for i in order:
+                f = at[i]
+                candidates = sources[f['turn'], f['speaker']]
+                hit = next((j for j in candidates if f['quote'] in archive[j]), None)
+                if hit is None and candidates:
+                    words = set(terms(f['quote']))
+                    hit = max(candidates, key=lambda j: len(words.intersection(terms(archive[j]))))
+                if hit:
+                    mapped.append(hit)
+            signals.append((1, mapped))
+
+        def passage_lines():
+            for j in fuse(*signals):
+                b = passages[j]
+                yield j, f"[t{b['turn']}] {b['speaker'].title()}: {b['text']}"
+        append('passages', 'Original passages:', passage_lines())
         return finish()
 
 
@@ -564,9 +598,10 @@ def main():
             p.add_argument('--node-search', choices=['graph', 'vector', 'both'], default='graph')
         if name == 'context':
             p.add_argument('--question', required=True)
-            p.add_argument('--budget', type=int, default=2000)
+            p.add_argument('--budget', type=int, default=5000)
             p.add_argument('--recent', type=int, default=2)
-            p.add_argument('--facts', type=int, default=8)
+            p.add_argument('--facts', type=int, default=0)
+            p.add_argument('--user-first', choices=['auto', 'on', 'off'], default='auto')
     a = parser.parse_args()
     try:
         with Memory(a.db, a.conversation) as m:
@@ -590,7 +625,8 @@ def main():
                     opts['base'] = a.base
                 result = m.build(opts, a.depth, a.node_search)
             elif a.command == 'context':
-                text, info = m.context(a.question, a.budget, a.recent, a.facts)
+                text, info = m.context(a.question, a.budget, a.recent, a.facts,
+                                       user_first=dict(auto='auto', on=True, off=False)[a.user_first])
                 result = dict(text=text, breakdown=info)
             elif a.command == 'export':
                 result = m.graph()

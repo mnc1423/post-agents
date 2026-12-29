@@ -10,6 +10,8 @@ RAG here means word and vector search over the original passages, without a grap
 `agent_memory.py` stores turns, nodes, facts and relations, and assembles a context within a token budget.
 See the [guide](docs/agent-memory.md). Still to do:
 
+- Store each turn's date and show it beside the messages. The benchmark runs included dates. The tool does not.
+- Recognise questions about the assistant's words in other languages, such as Korean.
 - Save relations as **named versions**, so different depths, prompts and models can be compared on the same nodes.
   Today `relate` replaces the previous relations.
 - Add **manual corrections**: add, remove or change a relation. Store them apart from the built relations and apply
