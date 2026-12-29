@@ -202,3 +202,31 @@ which uses no graph.
   directly comparable.
 - Claude graded the answers with the step names hidden. Each question ran once per step at temperature 0, on
   December 29, 2026.
+
+## Long histories
+
+![Dot chart of correct answers out of 66 for RAG, weighted RAG and a reasoning step. The table below lists the values.](longmemeval-long.svg)
+
+These are all 66 answerable LongMemEval questions that need three or more messages and were not used in the tests
+above. Each comes with its full standard history of about 117,000 tokens. Most ask for a count, a total or an order.
+
+| Context | Input tokens per question | Qwen3.5 9B | Qwen4 35B | All needed messages found |
+|---|---:|---:|---:|---:|
+| RAG, 2,000 tokens | 3,400 | 31/66 | 39/66 | 34/66 |
+| RAG, 4,000 tokens | 5,700 | 34/66 | 45/66 | 45/66 |
+| Weighted RAG, 2,000 tokens | 3,400 | 35/66 | 42/66 | 50/66 |
+| Weighted RAG, 4,000 tokens | 5,700 | 41/66 | 51/66 | 60/66 |
+| Weighted RAG, 2,000 tokens, with a reasoning step | 9,400 in two calls | 50/66 | 46/66 | 59/66 |
+
+- **Weighted RAG** ranks passages by words and embeddings, then counts the user's own passages a second time. The extra
+  weight is off when the question asks what the assistant said. The last two turns are always added.
+- At 4,000 tokens, weighting gained 13 answers over both models (p = 0.05). At 2,000 tokens the gain can be chance.
+- In the reasoning step, Qwen4 with reasoning on reads the messages and 1,800 tokens of further ones, and writes a
+  short explanation. It helped Qwen3.5 9B (22 answers gained, 7 lost). Qwen4 did better with more messages instead.
+- The questions were tested in two rounds of 24 and 42. Weighting was found on the first 24. On the 42 new questions
+  it gained 11 answers at 4,000 tokens (p = 0.04).
+- The user wrote 248 of the 249 needed messages, which suits weighting. On 396 other questions, with word search
+  only, weighting raised the number with all needed messages found from 317 to 334 at 2,000 tokens.
+- These questions were chosen to be hard, so the scores are lower than for the whole benchmark.
+- Claude graded the answers with the method names hidden. Answers that hit the 800-token limit count as wrong. Each
+  question ran once per method at temperature 0, on December 29, 2026.

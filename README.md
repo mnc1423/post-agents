@@ -66,9 +66,19 @@ RAG here means finding original passages by words and embeddings. The graph meth
 search. No graph method clearly beat RAG, and most of these differences can be chance.
 
 These 60 [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned) questions use histories of about
-15,000 tokens. The standard histories have about 115,000, so this does not show how the methods compare on long ones.
+15,000 tokens. The standard histories have about 115,000. Those are tested [below](#long-histories).
 The RAG and graph versions come from test scripts and are not in Memory lab yet. See
 [the table and limits](docs/results.md#rag-and-knowledge-graphs-on-longmemeval).
+
+#### Long histories
+
+![Dot chart of correct answers out of 66 for RAG, weighted RAG and a reasoning step, with Qwen3.5 9B and Qwen4 35B.](docs/longmemeval-long.svg)
+
+These are 66 other LongMemEval questions, each with the full history of about 117,000 tokens. They are the harder ones:
+the answer is spread over three or more messages. Weighted RAG searches the same way but favors the user's own
+messages. At 4,000 tokens it gave the best result with Qwen4, using about 5% of the history. The reasoning step has
+Qwen4 explain the messages before the other model answers. It helped only Qwen3.5 9B and needs a second call. See
+[the numbers and limits](docs/results.md#long-histories).
 
 #### Changes to the graph search, added one at a time
 
