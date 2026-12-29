@@ -70,6 +70,15 @@ These 60 [LongMemEval](https://huggingface.co/datasets/xiaowu0162/longmemeval-cl
 The RAG and graph versions come from test scripts and are not in Memory lab yet. See
 [the table and limits](docs/results.md#rag-and-knowledge-graphs-on-longmemeval).
 
+#### Changes to the graph search, added one at a time
+
+![Dot chart of correct answers out of 60 for RAG and six steps of the graph search, with Qwen3.5 9B and Qwen4 35B.](docs/longmemeval-graph-steps.svg)
+
+Each step keeps the ones above it. Hybrid seed search and pruned relations did no harm. Separate sections cost Qwen4
+five answers. Recency was only tested together with separate sections. All of these gaps can be chance, and the
+histories are the same short ones as above. See
+[what each step does](docs/results.md#graph-search-changes-one-at-a-time).
+
 ## Documentation
 
 | Guide | Covers |

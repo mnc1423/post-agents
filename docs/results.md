@@ -177,3 +177,28 @@ the graphs. Qwen3.5 9B and Qwen4 answered.
 - Claude graded the answers with the method names hidden. Nine Qwen3.5 9B answers hit the 800-token limit and
   count as wrong.
 - Each question ran once per context at temperature 0, on December 28, 2026.
+
+## Graph search changes, one at a time
+
+![Dot chart of correct answers out of 60 for RAG and six steps of the graph search. The table below lists the values.](longmemeval-graph-steps.svg)
+
+These are the same 60 questions, short histories and graphs as above. Each step keeps the ones above it, except RAG,
+which uses no graph.
+
+| Step | What changed | Qwen3.5 9B | Qwen4 35B |
+|---|---|---:|---:|
+| RAG | Passages found by words and embeddings | 53/60 | 56/60 |
+| Graph before the changes | Facts, passages and relations, without the vague "related" links | 53/60 | 59/60 |
+| + Links to messages | Nodes also point to the messages that name them | 54/60 | 56/60 |
+| + Hybrid seed search | Starting facts come from words and embeddings, not embeddings alone | 54/60 | 59/60 |
+| + Pruned relations | Linked facts are scored and only the best 10 stay | 54/60 | 59/60 |
+| + Separate sections | Search results and linked facts each get their own space | 53/60 | 54/60 |
+| + Recency | Newer items rank a little higher, unless the question asks about the past | 56/60 | 57/60 |
+
+- The largest change is separate sections with Qwen4: five answers lost and none gained (p = 0.06). No step is
+  clearly different from the one before it.
+- Recency was not tested without separate sections, so its own effect is unknown.
+- This run put the date beside each message. The table above listed dates once at the top, so its scores are not
+  directly comparable.
+- Claude graded the answers with the step names hidden. Each question ran once per step at temperature 0, on
+  December 29, 2026.
