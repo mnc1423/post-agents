@@ -276,6 +276,27 @@ reasoning off, and again with it on. Every version except the full history inclu
 - Most of that loss was gone with reasoning on, which suggests that reasoning helps a model read graph text. The
   difference can be chance (p = 0.11).
 
+### Layered memory and larger budgets
+
+These are the same 66 questions. Layered memory splits one token budget between a state page, short summaries of the
+sessions that match the question, and weighted RAG. With "search again" the model may ask for up to two more searches.
+The last two turns come on top in every version.
+
+| Context | Qwen3.5 9B | Qwen4 35B | Qwen4 35B, reasoning on |
+|---|---:|---:|---:|
+| Weighted RAG, 4,000 tokens | 41/66 | 51/66 | 48/66 |
+| Layered, 4,000 tokens | 38/66 | 43/66 | 51/66 |
+| Weighted RAG, search again | 39/66 | 50/66 | 53/66 |
+| Weighted RAG, 8,000 tokens | 34/66 | 49/66 | 50/66 |
+| Layered, 8,000 tokens | 41/66 | 48/66 | 53/66 |
+| Weighted RAG, 16,000 tokens | 37/66 | 46/66 | 50/66 |
+| Layered, 16,000 tokens | 41/66 | 43/66 | 52/66 |
+
+- **No version clearly beat weighted RAG at 4,000 tokens.** Two or four times the budget did not clearly help any model.
+- The largest change was a loss: Qwen4 with reasoning off gained 3 answers and lost 11 with layered memory (p = 0.06).
+- The models rarely asked for another search: Qwen3.5 9B on none of the 66 questions, Qwen4 on 4, and Qwen4 with
+  reasoning on on 2.
+
 ### Is search or reading the limit?
 
 These are the 66 hard questions and the 100 new ones together. "Only the needed messages" stands in for a perfect search.
@@ -333,6 +354,21 @@ because some conversations are shorter than that.
 - Smaller budgets cost Qwen4 more. With reasoning off it had 121 correct at 1,000 tokens and 134 at 2,000. Qwen3.5 9B
   stayed between 50 and 62.
 
+### Qwen4 at 8-bit and 4-bit
+
+Both ran with reasoning on, with the same settings and the same judge. The last row is the 66 long LongMemEval histories.
+
+| Context | Qwen4 35B, 4-bit | Qwen4 35B, 8-bit | Muse 30B, 8-bit |
+|---|---:|---:|---:|
+| Full conversation | 223/322 | 228/322 | 285/322 |
+| Weighted RAG, 4,000 tokens | 185/322 | 192/322 | 242/322 |
+| Long histories, weighted RAG, 4,000 tokens | 48/66 | 51/66 | 54/66 |
+
+- **8-bit was not clearly better.** It gained 19 answers and lost 14 with the full conversation (p = 0.49), gained 17 and
+  lost 10 with weighted RAG (p = 0.25), and gained 4 and lost 1 on the long histories (p = 0.38).
+- **8-bit does not explain Muse's lead.** Against Qwen4 at 8-bit, Muse still gained 66 answers and lost 9 with the full
+  conversation (p < 0.001).
+
 ### A state page instead of the messages
 
 Qwen4 with reasoning off kept one page of goals, decisions, rules, current values and open tasks. It updated the page
@@ -355,6 +391,23 @@ pages. The main comparison, page and weighted RAG against weighted RAG alone, wa
   with reasoning on gained 37 and lost 31 (p = 0.54). Muse gained 28 and lost 44 (p = 0.08).
 - With reasoning on, Qwen4 and Muse stayed clearly below the full conversation (both p < 0.001).
 - Token counts leave out the cost of building the page, which reads the whole conversation once.
+
+**Pages written with reasoning on.** The same instructions, steps and limit were used again, and only the writer changed:
+Qwen4 now reasoned before each update. The main comparison was page and weighted RAG with the new pages against the old.
+
+| Context | Average tokens | Qwen3.5 9B | Qwen4 35B, reasoning on | Muse 30B |
+|---|---:|---:|---:|---:|
+| New page only | 860 | 144/322 | 182/322 | 183/322 |
+| New page + weighted RAG, 4,000 tokens in all | 3,800 | 134/322 | 204/322 | 215/322 |
+
+- **The page alone got better for every reader:** Qwen3.5 9B rose from 119 (p = 0.03), Qwen4 from 154 (p = 0.01) and Muse
+  from 154 (p = 0.008).
+- With weighted RAG, the gain over the old pages is clear only for Qwen3.5 9B (p = 0.04). It can be chance for Qwen4
+  (p = 0.14), and Muse did not gain (p = 0.25).
+- **Qwen4 now beats weighted RAG with the page added** (204 against 185, p = 0.03) and stays below the full conversation
+  (p = 0.04).
+- **Muse does better without a page:** 215 against 242 with weighted RAG alone (p = 0.005).
+- Qwen4 and Muse again score the same from the page alone, so what the page leaves out is still the limit.
 
 ### A summary with notes and lookups
 
@@ -379,6 +432,25 @@ than 4,000 tokens of conversation. The comparison with weighted RAG was fixed be
 - **Lookups cost tokens,** because each one sends the context again. For Qwen4 and Muse about half of those tokens were
   cached. The savings count every input token, cached or not, but not the cost of writing the summary and notes.
 - One Muse question ended in a server error and is left out for Muse.
+
+### Layered memory and search again
+
+These are the versions from [the long histories](#layered-memory-and-larger-budgets), on the 188 questions with more than
+4,000 tokens of conversation. The pages were the ones written with reasoning off. The last two turns come on top, so the
+weighted RAG scores differ slightly from the tables above.
+
+| Context | Qwen3.5 9B | Qwen4 35B | Qwen4 35B, reasoning on |
+|---|---:|---:|---:|
+| Weighted RAG, 4,000 tokens | 41/188 | 83/188 | 100/188 |
+| Layered, 4,000 tokens | 67/188 | 96/188 | 108/188 |
+| Weighted RAG, search again | 37/188 | 89/188 | 102/188 |
+
+- **Layered memory clearly helped Qwen3.5 9B** (34 gained, 8 lost, p < 0.001). The gains of Qwen4 can be chance
+  (p = 0.10 with reasoning off, p = 0.27 with it on).
+- **Search again did not clearly help any model.** With reasoning on, Qwen4 used it on only 9 of the 188 questions. With a
+  list of notes in front of it, the same model looked something up on 136 of them, and that helped.
+- On the 102 questions with more than 8,000 tokens, layered memory at 8,000 tokens did not clearly beat weighted RAG at
+  8,000 tokens on any model.
 
 ### Graph facts
 
