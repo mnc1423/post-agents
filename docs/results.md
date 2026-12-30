@@ -217,16 +217,51 @@ above. Each comes with its full standard history of about 117,000 tokens. Most a
 | Weighted RAG, 2,000 tokens | 3,400 | 35/66 | 42/66 | 50/66 |
 | Weighted RAG, 4,000 tokens | 5,700 | 41/66 | 51/66 | 60/66 |
 | Weighted RAG, 2,000 tokens, with a reasoning step | 9,400 in two calls | 50/66 | 46/66 | 59/66 |
+| Weighted RAG, 4,000 tokens, with a list by Qwen4 | 11,600 in two calls | 52/66 | 53/66 | 60/66 |
+| Weighted RAG, 4,000 tokens, with a list by Qwen3.5 9B | 11,400 in two calls | 46/66 | not tested | 60/66 |
 
 - **Weighted RAG** ranks passages by words and embeddings, then counts the user's own passages a second time. The extra
   weight is off when the question asks what the assistant said. The last two turns are always added.
 - At 4,000 tokens, weighting gained 13 answers over both models (p = 0.05). At 2,000 tokens the gain can be chance.
 - In the reasoning step, Qwen4 with reasoning on reads the messages and 1,800 tokens of further ones, and writes a
   short explanation. It helped Qwen3.5 9B (22 answers gained, 7 lost). Qwen4 did better with more messages instead.
+- The list replaces the explanation. A model with reasoning on reads the same messages and writes one line for each item
+  that matters, `item | date | status | [t] source`, then one line with its conclusion. It was the best of six versions
+  tried on these 66 questions, so it was checked on new ones (below).
 - The questions were tested in two rounds of 24 and 42. Weighting was found on the first 24. On the 42 new questions
   it gained 11 answers at 4,000 tokens (p = 0.04).
 - The user wrote 248 of the 249 needed messages, which suits weighting. On 396 other questions, with word search
   only, weighting raised the number with all needed messages found from 317 to 334 at 2,000 tokens.
 - These questions were chosen to be hard, so the scores are lower than for the whole benchmark.
 - Claude graded the answers with the method names hidden. Answers that hit the 800-token limit count as wrong. Each
-  question ran once per method at temperature 0, on December 29, 2026.
+  question ran once per method at temperature 0, on December 29 and 30, 2026.
+
+### Check on 100 new questions
+
+These were drawn at random from the 205 unused questions that need two messages. The main comparison, weighted RAG with
+and without the list by Qwen4, was fixed before the answers were seen. The list by Qwen3.5 9B was added afterwards.
+
+| Context | Input tokens per question | Qwen3.5 9B | Qwen4 35B |
+|---|---:|---:|---:|
+| Weighted RAG, 4,000 tokens | 5,700 | 82/100 | 96/100 |
+| With a list by Qwen4 | 11,500 in two calls | 94/100 | 96/100 |
+| With a list by Qwen3.5 9B | 11,400 in two calls | 88/100 | not tested |
+| Qwen4 with reasoning on, in one call | 5,700 | not tested | 94/100 |
+
+- **Use weighted RAG at 4,000 tokens with Qwen4.** It needs one call and found every needed message for 99 of the 100
+  questions.
+- The list by Qwen4 gained 12 answers over both models (p = 0.02), all with Qwen3.5 9B (14 gained, 2 lost). Qwen4
+  gained 3 and lost 3. Qwen4 alone is about as accurate as Qwen3.5 9B with that list, at half the input tokens.
+- Qwen3.5 9B gained 11 answers over all 166 questions with its own list (20 gained, 9 lost). That can be chance
+  (p = 0.06). It used up its limit of 4,000 reasoning tokens on most questions.
+
+### What did not help
+
+These changes did not clearly beat weighted RAG at 4,000 tokens on the long histories:
+
+- **Graph and relations.** An explanation written from graph facts scored the same as one written from messages: 94
+  correct over both models. Leaving out the relations also gave 94. Weighted RAG alone had 92.
+- **Longer reading.** Letting the reasoning model read 8,000 tokens instead of about 3,800 also gave 94.
+- **Counting prompts.** On 42 of the questions, the current prompt had 57 correct over both models. Marking each item as
+  included or excluded gave 57, stating the conditions first gave 55, and both together gave 47.
+- **Reasoning in one call.** Qwen4 had 48/66 with reasoning on and 51/66 with it off.
