@@ -1,0 +1,81 @@
+# Strategy notes
+
+[Back to the README](../README.md) · [All results and limits](results.md)
+
+What saved tokens, what helped a model remember, and what did not. The strategy builder should start from these notes
+when it gets a conversation or document. Update them after each test.
+
+**How sure**
+
+- **Clear:** the difference is unlikely to be chance (p < 0.05), or it was seen on several question sets.
+- **Hint:** it points one way, but can be chance.
+- **Idea:** follows from how the method works, but is not measured yet.
+
+## Choose by situation
+
+| Situation | Use | Why | How sure |
+|---|---|---|---|
+| Very long history (about 117,000 tokens) | Last two turns + weighted RAG, 4,000 tokens | As good as or better than the full history on three models, with about 5% of the tokens | Clear |
+| Values, plans or rules change, up to about 20,000 tokens, strong model | Full conversation, reasoning on | Of 322: Muse 285 against 242 with RAG, Qwen4 with reasoning 223 against 185 | Clear |
+| Same, with Qwen3.5 9B | Weighted RAG, 4,000 tokens, or a stronger model | Full text does not help it: 60 against 62 of 322 | Clear |
+| Small model must count, total or order things from several messages | Weighted RAG + a list written by a stronger model | Qwen3.5 9B went from 123 to 146 of 166 | Clear |
+| Same, with a strong model | Weighted RAG only | The list added 2 of 166 for Qwen4 | Clear |
+| Many follow-up questions on the same messages | Keep the list and send only the list | 440 tokens instead of 4,500, with 9 fewer correct over two models | Hint |
+| Short text that must stay complete | Auto reduction | Saves about 12%, with accuracy within about 2 points | Hint |
+| Many questions on one conversation, provider supports caching | Full conversation in a fixed order | Only new text is paid at full price | Idea |
+
+## Where each part of the context goes
+
+| Part | Treatment | How sure |
+|---|---|---|
+| Last two turns | Always word for word | Used in every long-history test, not tested alone |
+| The user's own older messages | Keep, search, and count twice when ranking | Clear at 4,000 tokens on new questions |
+| The assistant's older messages | Keep and search. Do not count the user twice if the question is about what the assistant said | Hint |
+| Dates | Beside each message, not in one list at the top | Hint |
+| Changed values, rules and decisions | Mark what is current and what was replaced. Keep the reason and the source message | Being tested as a state page |
+| Everything else | Archive. Never delete the original | Rule of the tool |
+| Graph facts | Optional, up to 12 facts. Not a replacement for the messages | Hint, check under way |
+| Graph relations | Leave out of the answer context | Clear for Qwen4 with reasoning off |
+
+## Choose by model
+
+- Settings belong to a model, not to the whole tool. The same context helped one model and hurt another.
+- **Small model (Qwen3.5 9B):** its limit is combining evidence. Give it less text and a list.
+- **Qwen4 35B:** turn reasoning on when information changes (223 against 169 of 322 with the full conversation). Leave
+  it off for long histories with weighted RAG, where it did not help (48 against 51 of 66). With reasoning off, its
+  limit is using what it has, not finding it. On the 66 hard questions, 10 of its 15 mistakes had every needed message
+  in the context.
+- **Muse 30B, always reasons:** copes with graph text and gains most from a full conversation.
+- A new model starts with weighted RAG at 4,000 tokens until it has been measured.
+
+## Rules for building the context
+
+- Enforce token limits in code. Asked to shorten a long page, Qwen4 copied it back at three times the limit.
+- Let the model score lines and let the code choose. This keeps the original words. Asked to rank line numbers, the
+  model mostly listed them in order.
+- Check a "replaced" mark before trusting it. Many only reworded the same value.
+- For caching, put what never changes first: instructions, then the state page and summaries, then found messages,
+  then the question. Add later search results at the end. (Idea)
+- Count every call, including the ones that build lists, pages and graphs.
+
+## Did not help
+
+| Tried | Result |
+|---|---|
+| Relations or an explanation of the graph, on top of weighted RAG | No clear gain on any model |
+| 8,000 tokens instead of 3,800 for the model that writes the explanation | Same score |
+| A calculation in Python after the list | Same or slightly worse |
+| Prompts that mark each item as included or excluded | Same or worse |
+| Keeping 40% of a text | 15 to 20 points lower |
+| Keeping only the most recent text | Worse than reducing the whole conversation |
+
+## Not settled yet
+
+| Question | Test |
+|---|---|
+| Does a state page beat weighted RAG? | Running |
+| Do 12 graph facts help on 60 new conversations? | Running |
+| Do a page, summaries and messages work better together? | Queued |
+| Does letting the model search again help? | Queued |
+| Is a ReAct loop worth its tokens? | Waits for the search-again result. Reasoning alone already helps |
+| At what length should the tool switch from full text to RAG? | Not planned. Nothing between about 22,000 and 117,000 tokens has been tested |

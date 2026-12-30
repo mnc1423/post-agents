@@ -72,6 +72,7 @@ Compare it with the keep-rate results at the same token counts.
 ## Strategy builder
 
 Choose a memory strategy for a new conversation without running a benchmark first.
+Start from the measured rules in the [strategy notes](docs/strategy-notes.md).
 Build in this order.
 
 ### 1. Archive search and evidence check
@@ -89,7 +90,7 @@ Build in this order.
 | Fits easily, few questions expected | Full text |
 | Fits, and used for many questions | Full text with prompt caching if available, otherwise Low |
 | Close to the model's limit | Auto and archive search |
-| Far beyond the limit | Recent turns, graph facts and archive search |
+| Far beyond the limit | Last two turns and weighted RAG at 4,000 tokens |
 | Medical, legal or financial content | Full text or Low, with source quotes |
 
 ### 3. LLM planner

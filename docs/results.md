@@ -255,6 +255,46 @@ and without the list by Qwen4, was fixed before the answers were seen. The list 
 - Qwen3.5 9B gained 11 answers over all 166 questions with its own list (20 gained, 9 lost). That can be chance
   (p = 0.06). It used up its limit of 4,000 reasoning tokens on most questions.
 
+### Three models, full history and graphs
+
+These are the same 66 questions. Muse Glimmer 1.5 (30B, 8-bit) always reasons and ran at its low setting. Qwen4 ran with
+reasoning off, and again with it on. Every version except the full history includes the last two turns on top.
+
+| Context | Qwen3.5 9B | Qwen4 35B | Qwen4 35B, reasoning on | Muse 30B |
+|---|---:|---:|---:|---:|
+| Full history, about 117,000 tokens | 28/66 | 47/66 | not tested | 53/66 |
+| Weighted RAG, 4,000 tokens | 41/66 | 51/66 | 48/66 | 54/66 |
+| Weighted RAG + 500 tokens of graph facts | 42/66 | 46/66 | 48/66 | 56/66 |
+| Facts, relations and messages, 4,000 tokens | 34/66 | 40/66 | 46/66 | 52/66 |
+| Weighted RAG + an explanation of the graph by Qwen4 | 45/66 | 49/66 | not tested | 50/66 |
+
+- **Reading the full history did not help any model.** It clearly hurt Qwen3.5 9B (8 answers gained, 21 lost, p = 0.02).
+- **No version clearly beat weighted RAG.** Giving facts and relations directly clearly hurt Qwen4 with reasoning off
+  (3 gained, 14 lost, p = 0.01).
+- Most of that loss was gone with reasoning on, which suggests that reasoning helps a model read graph text. The
+  difference can be chance (p = 0.11).
+
+### Is search or reading the limit?
+
+These are the 66 hard questions and the 100 new ones together. "Only the needed messages" stands in for a perfect search.
+Qwen4 with reasoning on wrote the lists from about 3,800 tokens of messages. That reading is not in the token column.
+
+| Context | Tokens the answering model reads | Qwen3.5 9B | Qwen4 35B |
+|---|---:|---:|---:|
+| Weighted RAG | 4,000 | 123/166 | 147/166 |
+| Only the needed messages | 450 | 138/166 | 148/166 |
+| Weighted RAG + list | 4,500 | 146/166 | 149/166 |
+| List only | 440 | 140/166 | 146/166 |
+| List + the messages it cites | 1,150 | 143/166 | 146/166 |
+| List + cited messages + a calculation in Python | 1,170 | 140/166 | 145/166 |
+
+- **Better search would hardly help Qwen4 here.** Even with only the needed messages it gained just one answer.
+- **Qwen3.5 9B has trouble combining what it finds.** It gained 15 answers with only the needed messages (p = 0.02)
+  and 23 with weighted RAG and a list.
+- **A list alone nearly matches the list with all messages** (9 fewer correct over both models, p = 0.08), with about a
+  tenth of the tokens for the answering model.
+- The Python calculation did not help.
+
 ### What did not help
 
 These changes did not clearly beat weighted RAG at 4,000 tokens on the long histories:
@@ -265,3 +305,42 @@ These changes did not clearly beat weighted RAG at 4,000 tokens on the long hist
 - **Counting prompts.** On 42 of the questions, the current prompt had 57 correct over both models. Marking each item as
   included or excluded gave 57, stating the conditions first gave 55, and both together gave 47.
 - **Reasoning in one call.** Qwen4 had 48/66 with reasoning on and 51/66 with it off.
+
+## Changing information on StateMemBench
+
+In [StateMemBench](https://huggingface.co/datasets/emmatliu/StateMemBench), values, plans and rules change during a
+conversation. Each question has a current answer and an outdated one. These are all 322 questions from 234
+conversations, about 7,900 tokens on average and 22,300 at most. Weighted RAG at 4,000 tokens used 3,500 on average,
+because some conversations are shorter than that.
+
+| Context | Qwen3.5 9B | Qwen4 35B | Qwen4 35B, reasoning on | Muse 30B |
+|---|---:|---:|---:|---:|
+| Full conversation | 60/322 | 169/322 | 223/322 | 285/322 |
+| Weighted RAG, 4,000 tokens | 62/322 | 151/322 | 185/322 | 242/322 |
+
+- **Use the full conversation here when it fits.** With weighted RAG, Muse gained 11 answers and lost 54, and Qwen4 with
+  reasoning on gained 16 and lost 54 (both p < 0.001). With reasoning off, Qwen4 gained 24 and lost 42 (p = 0.04).
+  This is the opposite of the long histories above.
+- **Reasoning clearly helped Qwen4.** It gained 73 answers and lost 19 with the full conversation, and gained 50 and lost
+  16 with weighted RAG (both p < 0.001). Its answers took about 280 output tokens on average, including the reasoning.
+- **Reasoning explains only part of Muse's lead.** With reasoning on for both, Muse still gained 72 answers and lost 10
+  with the full conversation.
+- Qwen3.5 9B gave the outdated answer to about two thirds of the questions, even with the full conversation.
+- Qwen4 with reasoning off graded this table, including its own answers. Muse graded the answers of Muse, Qwen3.5 9B and
+  Qwen4 without reasoning too. The two agreed on 1,257 of the 1,288 Qwen answers, and both put Muse far ahead.
+- Smaller budgets cost Qwen4 more. With reasoning off it had 121 correct at 1,000 tokens and 134 at 2,000. Qwen3.5 9B
+  stayed between 50 and 62.
+
+**Graph facts.** On 40 of the shorter conversations, 12 facts were placed inside the same token budget.
+
+| Context | Qwen3.5 9B | Qwen4 35B |
+|---|---:|---:|
+| Weighted RAG, 1,000 tokens | 7/40 | 16/40 |
+| With 12 facts | 10/40 | 20/40 |
+| Weighted RAG, 2,000 tokens | 6/40 | 21/40 |
+| With 12 facts | 8/40 | 27/40 |
+
+The facts gained 15 answers over both models and budgets, but that can be chance (p = 0.10). A check on 60 other
+conversations is under way.
+
+Each question ran once per context at temperature 0, on December 30, 2026.

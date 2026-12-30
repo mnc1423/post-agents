@@ -83,6 +83,11 @@ using about 5% of the history. A second call, where Qwen4 first lists the items 
 did not help Qwen4. On the 66 harder questions, a graph did not help further. See
 [the numbers and limits](docs/results.md#long-histories).
 
+More context is not always better. Qwen3.5 9B, Qwen4 and Muse Glimmer 1.5 gained nothing from reading a full history of
+117,000 tokens instead of 4,000 found by weighted RAG. When values and plans change within a shorter conversation,
+Qwen4 and Muse did clearly better with the whole conversation. See
+[the StateMemBench results](docs/results.md#changing-information-on-statemembench).
+
 #### Changes to the graph search, added one at a time
 
 ![Dot chart of correct answers out of 60 for RAG and six steps of the graph search, with Qwen3.5 9B and Qwen4 35B.](docs/longmemeval-graph-steps.svg)
@@ -100,6 +105,7 @@ histories are the same short ones as above. See
 | [Review agents](docs/review.md) | Command line, Python API, settings, adding an agent, timings |
 | [Memory lab](docs/memory-lab.md) | Strategies, evaluation, sweet spot search |
 | [Results](docs/results.md) | Accuracy measurements and how they were made |
+| [Strategy notes](docs/strategy-notes.md) | What saved tokens, what helped, and when to use it |
 | [Knowledge graph](docs/knowledge-graph.md) | Building a graph from files, graph API |
 | [Docker](docs/docker.md) | Compose, connecting a model server, environment variables, standalone optimizer |
 | [TODO](TODO.md) | Planned work |
