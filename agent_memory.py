@@ -44,9 +44,34 @@ LINKS=('Link facts from new_facts to earlier_facts or to each other. Return a co
  'Use "replaces" only when the old value is clearly out of date. Add only useful links, at most 25. Example: [{"from":"7.2","type":"replaces","to":"3.1"}]. Return [] if there are none.')
 
 
-NUMBER_WORDS = set('''zero one two three four five six seven eight nine ten eleven twelve thirteen
+NUMBER_WORDS = '''zero one two three four five six seven eight nine ten eleven twelve thirteen
     fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy
-    eighty ninety hundred thousand million billion trillion'''.split())
+    eighty ninety hundred thousand million billion trillion'''.split()
+DIGITS = {w: str(i) for i, w in enumerate(NUMBER_WORDS[:21])}
+NUMBER_WORDS = set(NUMBER_WORDS)
+FILLERS = set('the a an around about approximately for this past'.split())
+NEGATIONS = set("""no not never without n't none neither nor nothing nobody nowhere cannot
+    cancelled canceled former formerly previously ex""".split())
+
+
+def value_parts(value):
+    value = re.sub(r"n['’]t\b", " n't", value.casefold())
+    tokens = re.findall(r"n't|\d+|[^\W\d_]+", value)
+    words = [DIGITS.get(w, w) for w in tokens]
+    numbers = [w for w in words if w.isdecimal() or w in NUMBER_WORDS]
+    return numbers, sorted(w for w in words if w in NEGATIONS), set(words) - FILLERS
+
+
+def same_value(a, b):
+    nums, neg, words = value_parts(a['object'])
+    other_nums, other_neg, other = value_parts(b['object'])
+    if not words or not other:
+        return name_key(a['object']) == name_key(b['object'])
+    if nums != other_nums or neg != other_neg:
+        return False
+    if 'status' in (a['relation'], b['relation']):
+        return words == other
+    return words <= other or other <= words
 
 
 def amount_words(value):
@@ -409,27 +434,45 @@ class Memory:
     def _evidence(self, end):
         fs, links = self._facts(end), self._links(end)
         at = {f['id']: f for f in fs}
-        links = [r for r in links if valid_link(r['type'], at[r['src']], at[r['dst']])]
-        changes = {}
+        candidates = defaultdict(list)
+        kept = []
         for link in links:
             if link['type'] == 'replaces':
-                changes.setdefault(link['dst'], at[link['src']])
-        # Keep the first subsequent change, including a return to an older value.
-        latest = {}
+                later = at[link['src']]
+                f = at.get(link['dst'])
+                if not f or later['turn'] <= f['turn'] or not valid_link('replaces', later, f):
+                    continue
+                if f['speaker'] == 'user' and later['speaker'] == 'assistant':
+                    continue
+                same = same_value(f, later)
+                candidates[f['id']].append((later, same))
+                if same:
+                    continue
+            kept.append(link)
+
+        # Work backwards so a restatement already knows its first real change.
+        changes, latest = {}, {}
         for f in reversed(fs):
-            key = f['key'], f['relation']
-            if f['relation'] == 'amount':
-                key += (amount_words(f['object']),)
-            later = latest.get(key)
-            if f['relation'] in CURRENT and later and later['turn'] > f['turn']:
-                if name_key(later['object']) != name_key(f['object']):
-                    changes.setdefault(f['id'], later)
-                elif later['id'] in changes:
-                    changes.setdefault(f['id'], changes[later['id']])
-            latest[key] = f
+            i = f['id']
+            for later, same in candidates[i]:
+                change = changes.get(later['id']) if same else later
+                if change and (i not in changes or change['turn'] < changes[i]['turn']):
+                    changes[i] = change
+            if f['relation'] in CURRENT:
+                key = f['key'], f['relation']
+                if f['relation'] == 'amount':
+                    key += (amount_words(f['object']),)
+                later = latest.get((key, f['speaker']))
+                if i not in changes and later and later['turn'] > f['turn']:
+                    change = changes.get(later['id']) if same_value(f, later) else later
+                    if change:
+                        changes[i] = change
+                latest[key, 'assistant'] = f
+                if f['speaker'] == 'user':
+                    latest[key, 'user'] = f
         for i, f in changes.items():
             at[i].update(superseded_by=f['turn'], replacement=f['object'])
-        return at, links
+        return at, kept
 
     def graph(self):
         at, links = self._evidence(self.stats()['turns'])

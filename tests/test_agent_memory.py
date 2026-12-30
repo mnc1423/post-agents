@@ -234,6 +234,65 @@ class MemoryTest(unittest.TestCase):
             self.assertNotIn('Traceback', result.stderr)
         self.assertEqual(self.m.stats()['turns'], 2)
 
+    def replacement_graph(self, values, linked, assistants=(), extra=(), relations=()):
+        facts = [dict(id=t, turn=t, key=str(t) if linked else 'gate', relation=relations[t-1] if relations else 'duration',
+                      object=value, quote=value, speaker='assistant' if t in assistants else 'user')
+                 for t, value in enumerate(values, 1)]
+        pairs = [(t, t-1) for t in range(2, len(values)+1)] if linked else []
+        links = [dict(src=a, dst=b, type='replaces') for a, b in pairs + list(extra)]
+        with patch.object(self.m, '_facts', return_value=facts), patch.object(self.m, '_links', return_value=links):
+            return self.m.graph()
+
+    def test_restatement_values(self):
+        same = [('shoe rack', 'shoe rack'), ('25', '25 titles'), ('three', '3 times'),
+                ('about two hours each day', 'two hours each day'), ('nine months', 'nine months'),
+                ('zero', '0'), ('20', 'twenty'), ('the', 'The'), ('서울', '서울 시')]
+        changed = [('open', 'not open'), ('2 weeks', '2 weeks 3 days'), ('5 times', '10 times'),
+                   ('Thursday', 'Friday'), ('$1.50', '$150'), ('3-2', '5-2'), ('3-2', '2-3'), ('5/6', '6/5'), ('서울', '부산'),
+                   ('the', 'a'), ('about', 'about time'), ('2', '2 2'), ('open', "isn’t open")]
+        changed += [('member', word + ' member') for word in
+                    ('cancelled', 'canceled', 'former', 'formerly', 'previously', 'ex')]
+        for linked in (False, True):
+            for pair in same + changed:
+                with self.subTest(pair=pair, linked=linked):
+                    graph = self.replacement_graph(pair, linked)
+                    self.assertEqual(graph['facts'][0].get('replacement'), pair[1] if pair in changed else None)
+                    self.assertEqual(len(graph['links']), int(linked and pair in changed))
+
+    def test_status_values(self):
+        for relations in [('status', 'status'), ('status', 'duration'), ('duration', 'status')]:
+            for linked in ((False, True) if relations[0] == relations[1] else (True,)):
+                for old, new, changed in [('planned', 'planned but cancelled', True),
+                                          ('in progress', 'in progress, delayed', True),
+                                          ('in progress', 'the progress in', False)]:
+                    with self.subTest(relations=relations, linked=linked, new=new):
+                        graph = self.replacement_graph([old, new], linked, relations=relations)
+                        self.assertEqual(graph['facts'][0].get('replacement'), new if changed else None)
+                        self.assertEqual(len(graph['links']), int(linked and changed))
+
+    def test_restatement_chain_and_return(self):
+        for linked in (False, True):
+            graph = self.replacement_graph(['three', '3 times', 'about three times', 'four', 'three'],
+                                           linked, extra=[(1, 3), (5, 1)])
+            self.assertEqual([f.get('superseded_by') for f in graph['facts']], [4, 4, 4, 5, None])
+            self.assertEqual(len(graph['links']), 2 if linked else 0)
+
+    def test_linked_change_takes_priority(self):
+        days = 'Mondays, Wednesdays, and Fridays'
+        facts = [dict(id=t, turn=t, key='class', relation='scheduled_for', object=value, speaker='user')
+                 for t, value in [(3, '7:00 pm on ' + days), (7, days), (8, '6:00 pm')]]
+        links = [dict(src=8, dst=t, type='replaces') for t in (3, 7)]
+        with patch.object(self.m, '_facts', return_value=facts), patch.object(self.m, '_links', return_value=links):
+            fact = self.m._evidence(8)[0][3]
+        self.assertEqual((fact['superseded_by'], fact['replacement']), (8, '6:00 pm'))
+
+    def test_replacement_speakers(self):
+        for linked in (False, True):
+            graph = self.replacement_graph(['Monday', 'Tuesday', 'Friday', 'Saturday', 'Sunday'],
+                                           linked, assistants=(2, 4, 5), extra=[(3, 1)] if linked else [])
+            self.assertEqual([f.get('superseded_by') for f in graph['facts']], [3, 3, None, 5, None])
+            self.assertEqual(len(graph['links']), 3 if linked else 0)
+
     def test_amounts(self):
         self.build('Office amount 40 desks', 'Office amount 6 meeting rooms', 'Office amount 45 desks',
                    'Office amount 40 desks', 'Annex amount 50 desks')

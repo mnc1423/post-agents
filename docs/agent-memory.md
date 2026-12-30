@@ -20,8 +20,11 @@ nodes, depths 1–3 follow object mentions and earlier links. The default is
 `graph` at depth 1. `vector` and `both` fall back to graph and word search offline.
 
 Fact IDs are `turn.ordinal`. `graph()` includes facts, links and the dashboard's
-node and relationship fields. Replacement marks are computed from links and
-changes to single-valued properties such as cost. For `amount`, automatic replacement
+node and relationship fields. When reading facts, memory checks links and changes
+to single-valued properties such as cost. Repeating a value leaves it current
+until the first real change, even across several repeats. An assistant statement
+never replaces a user's statement. The graph omits rejected replacement links,
+but the stored links stay intact. For `amount`, automatic replacement
 requires the same subject and the same words after removing numbers. A preference
 fact can supersede only an earlier preference. Rebuild from scratch by replaying
 the exported turns into an empty conversation.
