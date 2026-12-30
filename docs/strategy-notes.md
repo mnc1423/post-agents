@@ -17,7 +17,9 @@ when it gets a conversation or document. Update them after each test.
 |---|---|---|---|
 | Very long history (about 117,000 tokens) | Last two turns + weighted RAG, 4,000 tokens | As good as or better than the full history on three models, with about 5% of the tokens | Clear |
 | Values, plans or rules change, up to about 20,000 tokens, strong model | Full conversation, reasoning on | Of 322: Muse 285 against 242 with RAG, Qwen4 with reasoning 223 against 185 | Clear |
-| Same, with Qwen3.5 9B | A state page written by Qwen4, or a stronger model | 119 of 322 with about 740 tokens, against 62 with RAG. No gain on conversations over 8,000 tokens | Clear |
+| Same, but tokens must be saved, strong model | Summary and notes with lookups | Of 188: Qwen4 128 against 98 with RAG, Muse 147 against 119. Saves 16% and 27% of the full conversation | Clear |
+| Same, with the lowest cost | Summary and notes, no lookups | Saves about 65%. Of 188: Qwen4 113 against 98 with RAG (p = 0.049), Muse 131 against 119 (p = 0.16) | Hint |
+| Same, with Qwen3.5 9B | A state page or a summary with notes, written by Qwen4 | Page: 119 of 322 with about 740 tokens, against 62 with RAG, but no gain over 8,000 tokens. Summary and notes: 62 of 188 against 44 | Clear |
 | Small model must count, total or order things from several messages | Weighted RAG + a list written by a stronger model | Qwen3.5 9B went from 123 to 146 of 166 | Clear |
 | Same, with a strong model | Weighted RAG only | The list added 2 of 166 for Qwen4 | Clear |
 | Many follow-up questions on the same messages | Keep the list and send only the list | 440 tokens instead of 4,500, with 9 fewer correct over two models | Hint |
@@ -76,7 +78,7 @@ when it gets a conversation or document. Update them after each test.
 | Question | Test |
 |---|---|
 | Is a state page better when its writer reasons? | Running |
-| Do a summary, notes with an index and lookups work better than one page? | Running |
+| Do a summary, notes and lookups also work on histories of 117,000 tokens? | Running |
 | Does Qwen4 answer better at 8-bit than at 4-bit? | Queued |
 | Do a page, summaries and messages work better together? | Queued |
 | Does letting the model search again help? | Queued |

@@ -5,7 +5,9 @@
 Keeping 80% of the original text used about 14% fewer prompt tokens and scored 2–3 points
 below the full text. Auto performed about the same as that. Accuracy fell sharply at 40%.
 
-![Line graph of accuracy against prompt tokens saved for Qwen3.5 9B and Gemma 4 E4B. The first table below lists the values.](keep-rate-accuracy.svg)
+![Two line graphs of accuracy against prompt tokens saved. The first table below lists the values of the first graph.](keep-rate-accuracy.svg)
+
+The values of the second graph are under [A summary with notes and lookups](#a-summary-with-notes-and-lookups).
 
 **Short conversations.** Five synthetic conversations of 10 turns, up to about 3,000 tokens,
 with 100 questions. Each question sees only the turns up to its own cutoff.
@@ -353,6 +355,30 @@ pages. The main comparison, page and weighted RAG against weighted RAG alone, wa
   with reasoning on gained 37 and lost 31 (p = 0.54). Muse gained 28 and lost 44 (p = 0.08).
 - With reasoning on, Qwen4 and Muse stayed clearly below the full conversation (both p < 0.001).
 - Token counts leave out the cost of building the page, which reads the whole conversation once.
+
+### A summary with notes and lookups
+
+When the recent messages pass 4,000 tokens, Qwen4 with reasoning on folds the older ones into one summary and short
+notes, one per topic. The reader sees the list of notes, the summary and the latest messages. With lookups it may then
+open a note, search the original messages or read some of them, up to five times. These are the 188 questions with more
+than 4,000 tokens of conversation. The comparison with weighted RAG was fixed before the answers were seen.
+
+| Context | Qwen3.5 9B | Tokens saved | Qwen4 35B, reasoning on | Tokens saved | Muse 30B | Tokens saved |
+|---|---:|---:|---:|---:|---:|---:|
+| Full conversation | 41/188 | 0% | 135/188 | 0% | 164/187 | 0% |
+| Summary and notes, with lookups | 63/188 | 43% | 128/188 | 16% | 147/187 | 27% |
+| Summary and notes, no lookups | 62/188 | 65% | 113/188 | 65% | 131/187 | 67% |
+| Weighted RAG, 4,000 tokens | 44/188 | 60% | 98/188 | 60% | 119/187 | 61% |
+
+- **With lookups it beat weighted RAG on every model.** Qwen3.5 9B gained 32 answers and lost 13 (p = 0.007), Qwen4
+  gained 42 and lost 12 (p < 0.001), and Muse gained 46 and lost 18 (p < 0.001).
+- **Against the full conversation it depends on the model.** Qwen3.5 9B gained 32 and lost 10 (p < 0.001). Qwen4 gained
+  13 and lost 20 (p = 0.30). Muse gained 6 and lost 23 (p = 0.002).
+- **Lookups helped the stronger models:** Qwen4 gained 22 and lost 7 (p = 0.008), Muse gained 24 and lost 8 (p = 0.007).
+  Qwen3.5 9B used them on 31 questions and gained nothing.
+- **Lookups cost tokens,** because each one sends the context again. For Qwen4 and Muse about half of those tokens were
+  cached. The savings count every input token, cached or not, but not the cost of writing the summary and notes.
+- One Muse question ended in a server error and is left out for Muse.
 
 ### Graph facts
 

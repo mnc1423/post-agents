@@ -40,7 +40,9 @@ Load a conversation, choose a strategy, and compare the model's answers with tho
 
 ### Results so far
 
-![Line graph of accuracy against prompt tokens saved for Qwen3.5 9B and Gemma 4 E4B.](docs/keep-rate-accuracy.svg)
+![Two line graphs of accuracy against prompt tokens saved. The first compares amounts of text kept, the second compares a summary with notes, RAG and the full history.](docs/keep-rate-accuracy.svg)
+
+The first graph:
 
 | Context | Tokens saved | Qwen3.5 9B | Gemma 4 E4B |
 |---|---:|---:|---:|
@@ -57,6 +59,11 @@ The best Knowledge graph level, Auto, scored 83.5% with Qwen and saved 57% of to
 passages found by word search scored 89.7% and saved 53%, but that method is not in Memory lab yet. Full text scored
 90.7% on the same 97 questions. Strategy suggestions have not been measured. See
 [all results and limits](docs/results.md).
+
+The second graph uses 188 other questions, where values and plans change during conversations of 4,000 to 22,000 tokens.
+A summary and notes, plus lookups in the original messages, beat RAG on all three models. Qwen3.5 9B also did better than
+with the full history, Qwen4 was about level, and Muse was below it. This method comes from test scripts and is not in
+Memory lab yet. See [the numbers](docs/results.md#a-summary-with-notes-and-lookups).
 
 ### RAG and knowledge graphs compared
 
