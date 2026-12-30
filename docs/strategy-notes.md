@@ -17,7 +17,7 @@ when it gets a conversation or document. Update them after each test.
 |---|---|---|---|
 | Very long history (about 117,000 tokens) | Last two turns + weighted RAG, 4,000 tokens | As good as or better than the full history on three models, with about 5% of the tokens | Clear |
 | Values, plans or rules change, up to about 20,000 tokens, strong model | Full conversation, reasoning on | Of 322: Muse 285 against 242 with RAG, Qwen4 with reasoning 223 against 185 | Clear |
-| Same, with Qwen3.5 9B | Weighted RAG, 4,000 tokens, or a stronger model | Full text does not help it: 60 against 62 of 322 | Clear |
+| Same, with Qwen3.5 9B | A state page written by Qwen4, or a stronger model | 119 of 322 with about 740 tokens, against 62 with RAG. No gain on conversations over 8,000 tokens | Clear |
 | Small model must count, total or order things from several messages | Weighted RAG + a list written by a stronger model | Qwen3.5 9B went from 123 to 146 of 166 | Clear |
 | Same, with a strong model | Weighted RAG only | The list added 2 of 166 for Qwen4 | Clear |
 | Many follow-up questions on the same messages | Keep the list and send only the list | 440 tokens instead of 4,500, with 9 fewer correct over two models | Hint |
@@ -32,15 +32,16 @@ when it gets a conversation or document. Update them after each test.
 | The user's own older messages | Keep, search, and count twice when ranking | Clear at 4,000 tokens on new questions |
 | The assistant's older messages | Keep and search. Do not count the user twice if the question is about what the assistant said | Hint |
 | Dates | Beside each message, not in one list at the top | Hint |
-| Changed values, rules and decisions | Mark what is current and what was replaced. Keep the reason and the source message | Being tested as a state page |
+| Changed values, rules and decisions | Send the messages themselves. A state page of up to 1,000 tokens left too much out | Clear |
 | Everything else | Archive. Never delete the original | Rule of the tool |
-| Graph facts | Optional, up to 12 facts. Not a replacement for the messages | Hint, check under way |
+| Graph facts | Leave out by default. 12 facts gained 15 answers on 40 conversations, then lost 4 on 60 new ones. Never use them instead of the messages | Clear for replacing messages with Qwen4 |
 | Graph relations | Leave out of the answer context | Clear for Qwen4 with reasoning off |
 
 ## Choose by model
 
 - Settings belong to a model, not to the whole tool. The same context helped one model and hurt another.
-- **Small model (Qwen3.5 9B):** its limit is combining evidence. Give it less text and a list.
+- **Small model (Qwen3.5 9B):** its limit is combining evidence. Give it less text, and a list or state page written by
+  a stronger model.
 - **Qwen4 35B:** turn reasoning on when information changes (223 against 169 of 322 with the full conversation). Leave
   it off for long histories with weighted RAG, where it did not help (48 against 51 of 66). With reasoning off, its
   limit is using what it has, not finding it. On the 66 hard questions, 10 of its 15 mistakes had every needed message
@@ -62,6 +63,7 @@ when it gets a conversation or document. Update them after each test.
 
 | Tried | Result |
 |---|---|
+| State page for strong models | Alone: about 154 of 322 for Qwen4 with and without reasoning and for Muse, so the page is the limit. With RAG: no clear gain over RAG alone, and below the full conversation when the model reasons |
 | Relations or an explanation of the graph, on top of weighted RAG | No clear gain on any model |
 | 8,000 tokens instead of 3,800 for the model that writes the explanation | Same score |
 | A calculation in Python after the list | Same or slightly worse |
@@ -73,8 +75,9 @@ when it gets a conversation or document. Update them after each test.
 
 | Question | Test |
 |---|---|
-| Does a state page beat weighted RAG? | Running |
-| Do 12 graph facts help on 60 new conversations? | Running |
+| Is a state page better when its writer reasons? | Running |
+| Do a summary, notes with an index and lookups work better than one page? | Running |
+| Does Qwen4 answer better at 8-bit than at 4-bit? | Queued |
 | Do a page, summaries and messages work better together? | Queued |
 | Does letting the model search again help? | Queued |
 | Is a ReAct loop worth its tokens? | Waits for the search-again result. Reasoning alone already helps |

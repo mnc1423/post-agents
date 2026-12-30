@@ -331,16 +331,43 @@ because some conversations are shorter than that.
 - Smaller budgets cost Qwen4 more. With reasoning off it had 121 correct at 1,000 tokens and 134 at 2,000. Qwen3.5 9B
   stayed between 50 and 62.
 
-**Graph facts.** On 40 of the shorter conversations, 12 facts were placed inside the same token budget.
+### A state page instead of the messages
 
-| Context | Qwen3.5 9B | Qwen4 35B |
-|---|---:|---:|
-| Weighted RAG, 1,000 tokens | 7/40 | 16/40 |
-| With 12 facts | 10/40 | 20/40 |
-| Weighted RAG, 2,000 tokens | 6/40 | 21/40 |
-| With 12 facts | 8/40 | 27/40 |
+Qwen4 with reasoning off kept one page of goals, decisions, rules, current values and open tasks. It updated the page
+about every 1,500 tokens and never saw the questions. Code kept the page within 1,000 tokens. All models read the same
+pages. The main comparison, page and weighted RAG against weighted RAG alone, was fixed before the answers were seen.
 
-The facts gained 15 answers over both models and budgets, but that can be chance (p = 0.10). A check on 60 other
-conversations is under way.
+| Context | Average tokens | Qwen3.5 9B | Qwen4 35B | Qwen4 35B, reasoning on | Muse 30B |
+|---|---:|---:|---:|---:|---:|
+| State page only | 740 | 119/322 | 153/322 | 154/322 | 154/322 |
+| State page + weighted RAG, 4,000 tokens in all | 3,700 | 116/322 | 162/322 | 191/322 | 226/322 |
+| Weighted RAG, 4,000 tokens | 3,500 | 62/322 | 151/322 | 185/322 | 242/322 |
+| Full conversation | 7,900 | 60/322 | 169/322 | 223/322 | 285/322 |
+
+- **The page nearly doubled the score of Qwen3.5 9B** (with weighted RAG: 70 answers gained, 16 lost, p < 0.001). The
+  gain is on shorter conversations. On the 102 questions with more than 8,000 tokens, the page alone had 29 correct,
+  weighted RAG 28 and the full conversation 26.
+- **The page is the limit for stronger readers.** Qwen4 with and without reasoning and Muse all stopped at about 154. What
+  is missing from the page cannot be recovered by a better reader.
+- **Adding the page to weighted RAG did not clearly help stronger models.** Qwen4 gained 52 and lost 41 (p = 0.30), and
+  with reasoning on gained 37 and lost 31 (p = 0.54). Muse gained 28 and lost 44 (p = 0.08).
+- With reasoning on, Qwen4 and Muse stayed clearly below the full conversation (both p < 0.001).
+- Token counts leave out the cost of building the page, which reads the whole conversation once.
+
+### Graph facts
+
+12 facts were placed inside the same token budget. A first test on 40 of the shorter conversations suggested a gain, so
+the same comparison was repeated on 60 new ones.
+
+| Context | Qwen3.5 9B, first 40 | Qwen4 35B, first 40 | Qwen3.5 9B, new 60 | Qwen4 35B, new 60 |
+|---|---:|---:|---:|---:|
+| Weighted RAG, 1,000 tokens | 7/40 | 16/40 | 8/60 | 30/60 |
+| With 12 facts | 10/40 | 20/40 | 8/60 | 24/60 |
+| Weighted RAG, 2,000 tokens | 6/40 | 21/40 | 8/60 | 33/60 |
+| With 12 facts | 8/40 | 27/40 | 9/60 | 34/60 |
+
+- **The gain did not hold.** Over both models and budgets, the facts gained 15 answers on the first 40 (p = 0.10) and
+  lost 4 on the new 60 (p = 0.78).
+- **Facts instead of messages were clearly worse for Qwen4** on the new 60: 11 correct at both budgets.
 
 Each question ran once per context at temperature 0, on December 30, 2026.
