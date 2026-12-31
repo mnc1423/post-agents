@@ -32,7 +32,7 @@ COPY preprocessing/ ./preprocessing/
 # Models run on a separate server, set with LOCAL_BASE_URL.
 FROM base AS memory-lab
 ENV MEMORY_BIND=0.0.0.0
-COPY *.py memory_dashboard.html settings.json ./
+COPY *.py memory_dashboard.html settings.json model_settings.json ./
 COPY agents/ ./agents/
 COPY preprocessing/ ./preprocessing/
 COPY tests/*.txt tests/extended_demo_questions.json ./tests/

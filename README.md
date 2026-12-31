@@ -111,6 +111,7 @@ histories are the same short ones as above. See
 | [Dashboard](docs/dashboard.md) | Providers, generation, context optimizer, conversation memory, review chain |
 | [Review agents](docs/review.md) | Command line, Python API, settings, adding an agent, timings |
 | [Memory lab](docs/memory-lab.md) | Strategies, evaluation, sweet spot search |
+| [Strategy chooser](docs/strategy-chooser.md) | Conversation rules, token budgets and model settings |
 | [Results](docs/results.md) | Accuracy measurements and how they were made |
 | [Strategy notes](docs/strategy-notes.md) | What saved tokens, what helped, and when to use it |
 | [Knowledge graph](docs/knowledge-graph.md) | Building a graph from files, graph API |
