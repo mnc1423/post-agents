@@ -100,6 +100,11 @@ rises from 41 to 64 and read, then search from 41 to 68. That is close to the st
 for read, then search, not a clear difference). The second search itself still adds nothing clear (68 against 64), and on the 66
 hard questions reasoning changes little (44 against 42 for weighted RAG). The price is about 3,600 to 7,600 written tokens per question.
 
+The page still helps on top of reasoning. On the 157 questions, the 9B with reasoning got 77 with the page written by Qwen4, 82 with the
+page written by Muse and 75 with a page one update behind, against 55 with weighted RAG and 64 with read, then search. All three
+are clear against weighted RAG. Against read, then search only Muse's page is (p=0.02). So small models should get both: the
+page and reasoning.
+
 **4. Strong models no longer need the page.** On 156 questions the page got 105 on both models, and read, then
 search got 111 (Qwen4, not a clear difference) and 134 (Muse, clear). On histories where little changes, the page was also
 the weakest method (51 and 49 of 60). The page still uses the fewest tokens per question, about 2,900.
