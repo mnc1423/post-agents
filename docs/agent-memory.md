@@ -56,6 +56,17 @@ conversations by model and prefixed text. Override `query_prefix` and
 `document_prefix` for other embedding models. Use trusted endpoints since
 models receive conversation content. The database stores plaintext.
 
+## Read, then search
+
+For a long conversation, one extra model call suggests follow-up searches.
+A cloud provider then receives the first read's recent turns and passages.
+The caller uses the returned text to answer the question.
+
+```python
+with Memory("memory.db", "trip") as memory:
+    text, info = memory.read_then_search("When is the ferry?", {"provider": "local", "model": "my-model"})
+```
+
 ## CLI
 
 ```sh

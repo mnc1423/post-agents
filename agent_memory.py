@@ -169,6 +169,26 @@ PRAGMA user_version=1;
 """
 
 
+SEARCH_SYSTEM = """You see a question and the messages a first search found. Before the question is answered there will be a second search. Write 2 or 3 short searches, one per line, for what could still change or complete the answer: a rule, condition or exception that applies here, a later change, the current value a rule depends on, or further items to count. Do not repeat what was already found. Always write at least 2. Return only the searches, one per line, without numbers."""
+
+
+def searches(reply):
+    result = []
+    for line in (reply or '').splitlines():
+        line = re.sub(r'^\s*(?:[-*•]+\s*|\(?\d+[.):]+\s+)*', '', line)
+        line = line.strip(" \t'\"“”‘’")[:200].strip()
+        if len(line) >= 3:
+            result.append(line)
+            if len(result) == 3:
+                break
+    return result
+
+
+def prefer_user(question):
+    pattern = r'\b(you|your|remind me|(?:previous|last|earlier) (?:conversation|chat))\b'
+    return not re.search(pattern, question, re.I)
+
+
 def fuse(*signals):
     scores = defaultdict(float)
     for weight, order in signals:
@@ -487,12 +507,20 @@ class Memory:
         return dict(nodes=list(nodes.values()), relationships=edges, conflicts=[], skipped=[],
                     facts=list(at.values()), links=[{'from': r['src'], 'type': r['type'], 'to': r['dst']} for r in links])
 
+    def read_then_search(self, question, options, budget=4000, recent=2):
+        trace = dict(searches=[], first=[], added=[], usage={}, fallback=None)
+        text, info = self._context(question, budget, recent, 0, 'auto', (options, trace))
+        info.update(trace)
+        return text, info
+
     def context(self, question, budget, recent=2, facts=0, *, user_first='auto'):
+        return self._context(question, budget, recent, facts, user_first)
+
+    def _context(self, question, budget, recent, facts, user_first, second=None):
         if not isinstance(question, str):
             raise ValueError('Enter a text question.')
         if user_first == 'auto':
-            pattern = r'\b(you|your|remind me|(?:previous|last|earlier) (?:conversation|chat))\b'
-            user_first = not re.search(pattern, question, re.I)
+            user_first = prefer_user(question)
         elif type(user_first) != bool:
             raise ValueError("user_first must be 'auto', True or False.")
         if any(type(n) != int or n < 0 for n in (budget, recent, facts)):
@@ -552,10 +580,10 @@ class Memory:
         if len(used['turns']) < end-split or shortened or tokens(text) >= budget:
             return finish()
 
-        def append(layer, heading, lines, limit=None):
+        def append(layer, heading, lines, limit=None, capacity=budget):
             nonlocal text
             prefix = ('\n\n' if text else '')+heading+'\n'
-            space = budget*4-len((text+prefix).encode())
+            space = capacity*4-len((text+prefix).encode())
             chosen = {}
             for i, line in lines:
                 size = len(line.encode())+bool(chosen)
@@ -572,13 +600,18 @@ class Memory:
                 used[layer] = ids
 
         archive = {i: b['text'] for i, b in passages.items() if b['turn'] <= split}
-        orders = [self._words(question, archive)]
-        if self.embed and archive:
-            orders.append(self._nearest([question], archive, self.query))
-        signals = [(1, order) for order in orders]
-        if user_first:
-            signals.extend((1, [i for i in order if passages[i]['speaker'] == 'user']) for order in orders)
 
+        def rank(query, prefer, extra=()):
+            orders = [self._words(query, archive)]
+            if self.embed and archive:
+                orders.append(self._nearest([query], archive, self.query))
+            signals = [(1, order) for order in orders]
+            if prefer:
+                signals.extend((1, [i for i in order if passages[i]['speaker'] == 'user'])
+                               for order in orders)
+            return fuse(*signals, *extra)
+
+        extra = []
         if facts:
             docs = {i: f"{f['subject']} {f['relation'].replace('_',' ')} {f['object']} {f['quote']}"
                     for i, f in at.items()}
@@ -614,13 +647,44 @@ class Memory:
                     hit = max(candidates, key=lambda j: len(words.intersection(terms(archive[j]))))
                 if hit:
                     mapped.append(hit)
-            signals.append((1, mapped))
+            extra.append((1, mapped))
 
-        def passage_lines():
-            for j in fuse(*signals):
+        def passage_lines(order):
+            for j in order:
                 b = passages[j]
                 yield j, f"[t{b['turn']}] {b['speaker'].title()}: {b['text']}"
-        append('passages', 'Original passages:', passage_lines())
+
+        heading = 'Original passages:'
+        order = rank(question, user_first, extra)
+        if second and archive:
+            options, trace = second
+            base = text
+            capacity = costs['recent'] + (budget-costs['recent'])//2
+            append('passages', heading, passage_lines(order), capacity=capacity)
+            first = trace['first'] = used['passages']
+            seen = set(first)
+            remaining = archive.keys() - seen
+            prefix = '\n' if first else ('\n\n' if text else '')+heading+'\n'
+            space = budget*4-len((text+prefix).encode())
+            if any(len(line.encode()) <= space for _, line in passage_lines(remaining)):
+                try:
+                    reply = llm.complete(options, f'{text}\n\nQuestion: {question}',
+                                         system=SEARCH_SYSTEM, stats=trace['usage'])
+                    trace['searches'] = searches(reply)
+                    if not trace['searches']:
+                        trace['fallback'] = 'No usable searches.'
+                except Exception as exc:
+                    trace['fallback'] = ' '.join(str(exc).split()) or type(exc).__name__
+                if trace['searches']:
+                    ranked = fuse(*[(1, rank(q, prefer_user(q))) for q in trace['searches']])
+                    # Word search alone may match little, so the question's own ranking fills the rest.
+                    order = list(dict.fromkeys(first + ranked + order))
+            text = base
+            used['passages'] = []
+            costs['passages'] = 0
+        append('passages', heading, passage_lines(order))
+        if second and archive:
+            trace['added'] = [i for i in used['passages'] if i not in seen]
         return finish()
 
 

@@ -1,7 +1,7 @@
 # Strategy chooser
 
 The chooser recommends how much of a conversation to send. It makes no model call.
-Nothing uses the chooser yet. The tool does not implement `read_then_search` yet.
+Nothing uses the chooser yet. Agent memory implements `Memory.read_then_search`.
 
 Use the repository's token estimate (`strategy_builder.tokens`).
 

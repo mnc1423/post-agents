@@ -202,6 +202,69 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual(seen.count(self.m.query+'fifteen'), 1)
         self.assertEqual([s for s in seen if 'Transit' in s], [self.m.doc+'Transit cost fifteen'])
 
+    @patch('agent_memory.llm.complete')
+    def test_read_then_search(self, complete):
+        self.m.add_turn('서울 강남구', 'ok')
+        self.m.add_turn('filler '*100, 'ok')
+        self.m.add_turn('ferry noon', 'ok')
+        self.m.add_turn('last', 'fine')
+        def reply(options, prompt, system, stats):
+            self.assertIn('ferry noon', prompt)
+            self.assertNotIn('강남구', prompt)
+            self.assertTrue(prompt.endswith('\n\nQuestion: ferry'))
+            stats['calls'] = 1
+            return '1. "서울 강남구"\n- ab\n• ferry\n2) '+ 'x'*210+'\nignored'
+        complete.side_effect = reply
+        options = OPTIONS.copy()
+        text, info = self.m.read_then_search('ferry', options, 36, 1)
+        complete.assert_called_once()
+        self.assertEqual(options, OPTIONS)
+        self.assertEqual(info['usage'], {'calls': 1})
+        self.assertEqual(info['searches'], ['서울 강남구', 'ferry', 'x'*200])
+        self.assertIsNone(info['fallback'])
+        self.assertEqual(info['first'], [5])
+        self.assertIn(1, info['added'])
+        self.assertLess(text.index('last'), text.index('서울'))
+        self.assertLess(text.index('서울'), text.index('ferry'))
+        self.assertEqual(text.count('Original passages:'), 1)
+        self.assertEqual(text.count('ferry noon'), 1)
+        self.assertLessEqual(tokens(text), 36)
+        self.assertEqual(tokens(text), sum(info['layers'].values()))
+
+    @patch('agent_memory.llm.complete', return_value='2) 40 hours rule\nunmatched words')
+    def test_search_numbers_and_fill(self, complete):
+        for i in range(6):
+            self.m.add_turn(f'train note {i} '+'x'*20, 'ok')
+        plain = self.m.context('train', 60, 0)[1]
+        info = self.m.read_then_search('train', OPTIONS, 60, 0)[1]
+        self.assertEqual(info['searches'], ['40 hours rule', 'unmatched words'])
+        self.assertEqual(info['passages'], plain['passages'])
+
+    @patch('agent_memory.llm.complete')
+    def test_search_fallback(self, complete):
+        self.m.add_turn('train station', 'padding '*100)
+        for args in [(None, 20), ('train', -1), ('train', True)]:
+            with self.assertRaises(ValueError):
+                self.m.read_then_search(args[0], OPTIONS, args[1])
+        complete.assert_not_called()
+        complete.side_effect = [ValueError("offline\nretry"), "- a\n"""]
+        for budget in (999, 1, 20, 20):
+            complete.reset_mock()
+            expected, plain = self.m.context('train', budget, 0)
+            text, info = self.m.read_then_search('train', OPTIONS, budget, 0)
+            self.assertEqual(text, expected)
+            self.assertEqual({k: info[k] for k in plain}, plain)
+            self.assertEqual(info['searches'], [])
+            self.assertEqual(info['usage'], {})
+            self.assertEqual(info['first'] + info['added'], plain['passages'])
+            if budget == 20:
+                complete.assert_called_once()
+                self.assertTrue(info['fallback'])
+                self.assertNotIn('\n', info['fallback'])
+            else:
+                complete.assert_not_called()
+                self.assertIsNone(info['fallback'])
+
     def test_archive_and_budget(self):
         self.m.add_turn('Seoul address', '서울 강남구')
         self.m.add_turn('한글 '*160, '답 '*50)

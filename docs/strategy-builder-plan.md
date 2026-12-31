@@ -1,6 +1,7 @@
 # Strategy builder plan
 
-Status: approved on 2026-12-31. The [chooser](strategy-chooser.md) and the model settings (steps 2 and 3) are built. [Strategy notes](strategy-notes.md) · [All results](results.md)
+Status: approved on 2026-12-31. The [chooser](strategy-chooser.md) and the model settings (steps 2 and 3) are built, and so is read, then search
+(step 4). [Strategy notes](strategy-notes.md) · [All results](results.md)
 
 ## Goal
 
@@ -20,7 +21,7 @@ tokens, and the model answers from that. This is two model calls, about 7,000 to
 |---|---|
 | Full conversation if it fits the budget, otherwise the last two turns and weighted RAG | In `agent_memory.py` |
 | Strategy page in Memory lab, which gives each part of a text a layer | In `strategy_builder.py`. Its accuracy was never measured |
-| Read, then search | Only in test scripts |
+| Read, then search | In `agent_memory.py`. It scored 130 (Qwen4) and 156 (Muse) of the 188 questions below |
 | Settings per model | In `model_settings.json` |
 | The choice itself | In `strategy_chooser.py`. Nothing uses it yet |
 
@@ -94,6 +95,11 @@ reasoning over the messages, not the messages. The page brings the reasoning of 
 The differences in the last two rows are not clear. A page that is one update behind works as well as a finished one, so the
 page does not have to be rewritten after every message.
 
+These numbers are with reasoning off. With reasoning on, the 9B does much better without a page: on all 188 questions, weighted RAG
+rises from 41 to 64 and read, then search from 41 to 68. That is close to the state page without reasoning (64 against 72 of 156
+for read, then search, not a clear difference). The second search itself still adds nothing clear (68 against 64), and on the 66
+hard questions reasoning changes little (44 against 42 for weighted RAG). The price is about 3,600 to 7,600 written tokens per question.
+
 **4. Strong models no longer need the page.** On 156 questions the page got 105 on both models, and read, then
 search got 111 (Qwen4, not a clear difference) and 134 (Muse, clear). On histories where little changes, the page was also
 the weakest method (51 and 49 of 60). The page still uses the fewest tokens per question, about 2,900.
@@ -109,8 +115,17 @@ questions.
 ## Open risks
 
 - **Rules in very long histories.** The 188 changing-information questions were asked again with unrelated chat added, up to
-  60,000 tokens. Read, then search got 129 (Qwen4) and 155 (Muse), weighted RAG 98 and 106, and the full history 136 on
-  Qwen4 (Muse still running). The added chat is about other people, so it is easier to ignore than a user's own old rules.
+  60,000 tokens. The added chat is about other people, so it is easier to ignore than a user's own old rules.
+
+  | Correct answers of 188, 60,000 tokens | Qwen4 | Muse | Input tokens |
+  |---|---|---|---|
+  | Weighted RAG, 4,000 tokens | 98 | 106 | about 4,400 |
+  | Weighted RAG, 8,000 tokens | 109 | 129 | about 8,500 |
+  | Read, then search | 129 | 155 | about 6,800 |
+  | Full history | 136 | 161 | about 51,000 |
+
+  Read, then search is clearly better than both RAG budgets. Its gap to the full history is not clear on either model. On the
+  72 fact questions at 117,000 tokens it matched weighted RAG (68 against 69, and 69 against 68).
 - **The chains were chosen on the same questions that they are scored on here.** The final measurement needs new ones.
 - **Time.** Two calls take longer than one. This was not measured.
 - **Easy questions may need less.** On the 72 changed-value questions, 1,000 tokens were enough, but the 66 hard ones needed
@@ -120,7 +135,7 @@ questions.
 
 Each step is one change with its own tests, and is reviewed before the next.
 
-1. **Finish the test** of rules in long histories (rule 6): the full history on Muse is still running.
+1. **Tests of the rules.** Done.
 2. **Chooser.** One function without side effects. It takes the token count, the model's settings and the accuracy or
    saving setting. It returns the method, the budget, the rule used and a one-line reason.
 3. **Model settings.** A JSON file with, per model: context window, small or strong, and whether it was measured. Nothing
