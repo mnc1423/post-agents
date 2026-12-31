@@ -297,6 +297,31 @@ The last two turns come on top in every version.
 - The models rarely asked for another search: Qwen3.5 9B on none of the 66 questions, Qwen4 on 4, and Qwen4 with
   reasoning on on 2.
 
+### Summary, notes and layered memory on long histories
+
+These are the same 66 questions. The summary and notes were built as in
+[the shorter conversations](#a-summary-with-notes-and-lookups), with 57 notes per history on average. The reader starts
+with about 4,300 tokens. The comparison with weighted RAG was fixed before the answers were seen.
+
+| Context | Qwen3.5 9B | Qwen4 35B, reasoning on | Muse 30B |
+|---|---:|---:|---:|
+| Weighted RAG, 4,000 tokens | 41/66 | 48/66 | 54/66 |
+| Summary and notes, with lookups | 6/66 | 45/66 | 44/66 |
+| Summary and notes, no lookups | 6/66 | 11/66 | 13/66 |
+| Layered, 4,000 tokens | 38/66 | 51/66 | 53/66 |
+| Weighted RAG, search again | 39/66 | 53/66 | 53/66 |
+
+- **A summary and notes cannot hold a history this long.** Without lookups, the models mostly answered that the
+  information was missing.
+- **Lookups recovered most of it for the strong models, at about three times the input tokens:** 17,700 per question for
+  Qwen4 and 15,000 for Muse. Qwen4 was about level with weighted RAG (9 gained, 12 lost, p = 0.66). Muse was below it
+  (5 gained, 15 lost, p = 0.04).
+- **Qwen3.5 9B never used a lookup** and lost 35 answers without gaining any.
+- **Layered memory and search again did not help Muse either.** At 8,000 and 16,000 tokens it had 53 and 55 with layered
+  memory, and 50 and 54 with weighted RAG. On the 188 shorter questions it had 112 with layered memory and 120 with search
+  again, against 119 with weighted RAG.
+- Four of Muse's lookup answers were read from its raw output, because the server could not parse its lookup format.
+
 ### Is search or reading the limit?
 
 These are the 66 hard questions and the 100 new ones together. "Only the needed messages" stands in for a perfect search.
@@ -408,6 +433,26 @@ Qwen4 now reasoned before each update. The main comparison was page and weighted
   (p = 0.04).
 - **Muse does better without a page:** 215 against 242 with weighted RAG alone (p = 0.005).
 - Qwen4 and Muse again score the same from the page alone, so what the page leaves out is still the limit.
+
+**Bigger pages.** 157 questions belong to conversations whose first page had hit the limit of 1,000 tokens. For these the
+page was written again with reasoning on and limits of 2,000 and 4,000 tokens. The main comparison was the page with the
+4,000 limit against weighted RAG at 4,000 tokens.
+
+| Context | Average tokens | Qwen3.5 9B | Qwen4 35B, reasoning on | Muse 30B |
+|---|---:|---:|---:|---:|
+| Page, limit 1,000 | under 1,000 | 55/157 | 77/157 | 78/157 |
+| Page, limit 2,000 | 1,900 | 64/157 | 97/157 | 102/157 |
+| Page, limit 4,000 | 2,600 | 73/157 | 106/157 | 106/157 |
+| Weighted RAG, 2,000 tokens | 2,000 | 32/157 | 74/157 | 79/157 |
+| Weighted RAG, 4,000 tokens | 4,000 | 39/157 | 82/157 | 97/157 |
+| Full conversation | not measured here | 36/157 | 119/157 | 140/157 |
+
+- **The bigger page clearly beat weighted RAG for Qwen3.5 9B** (42 gained, 8 lost, p < 0.001) **and Qwen4** (40 gained, 16
+  lost, p = 0.002), with fewer tokens. For Muse the gain can be chance (34 gained, 25 lost, p = 0.30).
+- Against the page with the 1,000 limit, it gained on every model (p = 0.004 or lower). The step from 2,000 to 4,000 can
+  be chance on each model.
+- Qwen3.5 9B did twice as well with the page as with the full conversation. Qwen4 (p = 0.04) and Muse (p < 0.001) stayed
+  below it.
 
 ### A summary with notes and lookups
 

@@ -18,8 +18,9 @@ when it gets a conversation or document. Update them after each test.
 | Very long history (about 117,000 tokens) | Last two turns + weighted RAG, 4,000 tokens | As good as or better than the full history on three models, with about 5% of the tokens | Clear |
 | Values, plans or rules change, up to about 20,000 tokens, strong model | Full conversation, reasoning on | Of 322: Muse 285 against 242 with RAG, Qwen4 with reasoning 223 against 185 | Clear |
 | Same, but tokens must be saved, strong model | Summary and notes with lookups | Of 188: Qwen4 128 against 98 with RAG, Muse 147 against 119. Saves 16% and 27% of the full conversation | Clear |
-| Same, with the lowest cost | Summary and notes, no lookups | Saves about 65%. Of 188: Qwen4 113 against 98 with RAG (p = 0.049), Muse 131 against 119 (p = 0.16) | Hint |
-| Same, with Qwen3.5 9B | A state page or a summary with notes, written by Qwen4 | Page: 144 of 322 with about 860 tokens, against 62 with RAG. No clear gain from the page alone over 8,000 tokens. Summary and notes: 62 of 188 against 44 | Clear |
+| Same, with one call and few tokens, Qwen4 | A state page with a limit of 4,000 tokens (2,600 used), written with reasoning on | 106 of 157, against 82 with RAG and 119 with the full conversation. For Muse 106 against 97 with RAG, which can be chance | Clear for Qwen4 |
+| Same, another option with one call | Summary and notes, no lookups | Saves about 65%. Of 188: Qwen4 113 against 98 with RAG (p = 0.049), Muse 131 against 119 (p = 0.16) | Hint |
+| Same, with Qwen3.5 9B | A state page or a summary with notes, written by Qwen4 | Page: 144 of 322 with about 860 tokens, against 62 with RAG. With a limit of 4,000 tokens on longer conversations: 73 of 157, against 39 with RAG and 36 with the full conversation | Clear |
 | Small model must count, total or order things from several messages | Weighted RAG + a list written by a stronger model | Qwen3.5 9B went from 123 to 146 of 166 | Clear |
 | Same, with a strong model | Weighted RAG only | The list added 2 of 166 for Qwen4 | Clear |
 | Many follow-up questions on the same messages | Keep the list and send only the list | 440 tokens instead of 4,500, with 9 fewer correct over two models | Hint |
@@ -58,6 +59,7 @@ when it gets a conversation or document. Update them after each test.
 - Offer lookups together with a list of what is there. With a list of notes, Qwen4 used lookups on 136 of 188 questions
   and gained. With plain RAG and the option to search again, it did so on 9 and did not gain. That the list is the reason
   is not tested alone. (Hint)
+- Allow a state page up to 4,000 tokens. With a limit of 1,000 it lost 18 to 29 of 157 answers. (Clear)
 - Enforce token limits in code. Asked to shorten a long page, Qwen4 copied it back at three times the limit.
 - Let the model score lines and let the code choose. This keeps the original words. Asked to rank line numbers, the
   model mostly listed them in order.
@@ -74,6 +76,7 @@ when it gets a conversation or document. Update them after each test.
 | State page added to RAG, for Muse | 215 of 322 against 242 with RAG alone. Qwen4 with reasoning on did gain: 204 against 185 |
 | 8,000 or 16,000 tokens instead of 4,000 on long histories | No clear gain on any model, with weighted RAG or layered memory |
 | Page, session summaries and RAG in one budget, on long histories | No clear gain, and 43 against 51 of 66 for Qwen4 with reasoning off. It did help Qwen3.5 9B when information changes: 67 against 41 of 188 |
+| Summary and notes instead of RAG on histories of 117,000 tokens | Without lookups 6 to 13 of 66. With lookups 45 for Qwen4 and 44 for Muse, against 48 and 54 with RAG, at three times the tokens. Qwen3.5 9B never looks things up |
 | Letting the model search again after plain RAG, as in a ReAct loop | No clear gain. The models rarely asked, or asked without gaining |
 | Qwen4 at 8-bit instead of 4-bit | 228 against 223 of 322, and 51 against 48 of 66. Both can be chance |
 | Relations or an explanation of the graph, on top of weighted RAG | No clear gain on any model |
@@ -87,8 +90,6 @@ when it gets a conversation or document. Update them after each test.
 
 | Question | Test |
 |---|---|
-| Is a larger state page better? | Queued |
-| Do a summary, notes and lookups also work on histories of 117,000 tokens? | Running |
-| Do layered memory and search again help Muse? | Queued |
-| Do summaries of graph nodes help, rewritten only when a node gets a new fact? | Planned |
+| Does a larger state page also hold up on histories of 117,000 tokens? | Not planned |
+| Do summaries of graph nodes help, rewritten only when a node gets a new fact? | Started |
 | At what length should the tool switch from full text to RAG? | Not planned. Nothing between about 22,000 and 117,000 tokens has been tested |
