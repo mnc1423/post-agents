@@ -322,6 +322,30 @@ with about 4,300 tokens. The comparison with weighted RAG was fixed before the a
   again, against 119 with weighted RAG.
 - Four of Muse's lookup answers were read from its raw output, because the server could not parse its lookup format.
 
+### Summaries of graph nodes
+
+These are the same 66 questions. For each graph node found for a question, Qwen4 with reasoning on wrote a short entry
+from the original messages, up to the last one that added a new fact. The 2,640 entries average about 120 tokens. The
+main comparison, entries with weighted RAG against weighted RAG alone, was fixed before the answers were seen. The answers
+were graded without showing the model or the method.
+
+| Context | Qwen3.5 9B | Qwen4 35B, reasoning on | Muse 30B |
+|---|---:|---:|---:|
+| Weighted RAG, 4,000 tokens | 41/66 | 48/66 | 54/66 |
+| Node summaries only, 4,000 tokens | 28/66 | 39/66 | 40/66 |
+| Node summaries + weighted RAG, 4,000 tokens in all | 45/66 | 46/66 | 53/66 |
+| The same, with lookups | 39/66 | 52/66 | 53/66 |
+
+- **Adding node summaries to weighted RAG changed nothing clear.** Over the three models they gained 23 answers and lost
+  22. No single model changed clearly (p = 0.52 or higher).
+- **Node summaries instead of the messages were worse** for Qwen3.5 9B (8 gained, 21 lost, p = 0.02) and Muse (3 gained,
+  17 lost, p = 0.003). For Qwen4 the drop can be chance (7 gained, 16 lost, p = 0.09).
+- **Lookups gave no clear gain either.** Qwen4 used them on 20 questions and rose from 46 to 52 (p = 0.15), with 9,600
+  input tokens per question instead of 5,700. Qwen3.5 9B used one on a single question.
+- Some grades were close calls. Judged the other way, Qwen4 would have 53 with node summaries and weighted RAG, and 57
+  with lookups.
+- Writing the entries took 2,640 model calls. Weighted RAG needs none.
+
 ### Is search or reading the limit?
 
 These are the 66 hard questions and the 100 new ones together. "Only the needed messages" stands in for a perfect search.
@@ -453,6 +477,28 @@ page was written again with reasoning on and limits of 2,000 and 4,000 tokens. T
   be chance on each model.
 - Qwen3.5 9B did twice as well with the page as with the full conversation. Qwen4 (p = 0.04) and Muse (p < 0.001) stayed
   below it.
+
+**Bigger pages combined with other methods.** These are the same 157 questions and the pages with the 4,000 limit. The
+reader got the page and could look things up in the original messages up to five times, or got the page and 2,000 tokens
+of weighted RAG in one call. The main comparison, each combination against the page alone, was fixed before the answers
+were seen. The cells show correct answers and the average input tokens per question, counting every call.
+
+| Context | Qwen3.5 9B | Qwen4 35B, reasoning on | Muse 30B |
+|---|---:|---:|---:|
+| Page alone | 73/157 (2,900) | 106/157 (2,900) | 106/157 (2,800) |
+| Page, with lookups | 74/157 (6,200) | 113/157 (10,400) | 114/157 (6,600) |
+| Page + weighted RAG, 2,000 tokens | 67/157 (5,000) | 106/157 (5,000) | 109/157 (4,700) |
+
+- **Adding weighted RAG to the page did not help any model:** Qwen3.5 9B gained 5 and lost 11 (p = 0.21), Qwen4 gained 8
+  and lost 8, and Muse gained 12 and lost 9 (p = 0.66).
+- **Lookups may help the stronger models, but it can be chance:** Qwen4 gained 11 and lost 4 (p = 0.12), Muse gained 13
+  and lost 5 (p = 0.10). Qwen4 looked something up on 110 questions, Muse on 64 and Qwen3.5 9B on 25.
+- **Lookups are expensive.** Qwen4 used 3.6 times the input tokens of the page alone, close to the full conversation at
+  about 12,200 tokens. About half of its input was cached.
+- With lookups, the page beat weighted RAG at 4,000 tokens on every model, for Muse only just (39 gained, 22 lost,
+  p = 0.04).
+- Muse stayed clearly below the full conversation with both combinations (p < 0.001). Qwen4 with lookups was not clearly
+  below it (12 gained, 18 lost, p = 0.36).
 
 ### A summary with notes and lookups
 

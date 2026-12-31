@@ -60,6 +60,8 @@ when it gets a conversation or document. Update them after each test.
   and gained. With plain RAG and the option to search again, it did so on 9 and did not gain. That the list is the reason
   is not tested alone. (Hint)
 - Allow a state page up to 4,000 tokens. With a limit of 1,000 it lost 18 to 29 of 157 answers. (Clear)
+- Send the bigger state page alone first. Lookups on top gave Qwen4 113 against 106 of 157 and Muse 114 against 106, at
+  3.6 and 2.4 times the input tokens. Leave them out for Qwen3.5 9B, which went from 73 to 74. (Hint)
 - Enforce token limits in code. Asked to shorten a long page, Qwen4 copied it back at three times the limit.
 - Let the model score lines and let the code choose. This keeps the original words. Asked to rank line numbers, the
   model mostly listed them in order.
@@ -74,9 +76,11 @@ when it gets a conversation or document. Update them after each test.
 |---|---|
 | State page alone for strong models | About 182 of 322 for both Qwen4 with reasoning on and Muse, so the page is the limit. Both do better with the full conversation (223 and 285) |
 | State page added to RAG, for Muse | 215 of 322 against 242 with RAG alone. Qwen4 with reasoning on did gain: 204 against 185 |
+| 2,000 tokens of RAG added to a state page of up to 4,000 tokens | 67, 106 and 109 of 157, against 73, 106 and 106 with the page alone, at 1.7 times the input tokens |
 | 8,000 or 16,000 tokens instead of 4,000 on long histories | No clear gain on any model, with weighted RAG or layered memory |
 | Page, session summaries and RAG in one budget, on long histories | No clear gain, and 43 against 51 of 66 for Qwen4 with reasoning off. It did help Qwen3.5 9B when information changes: 67 against 41 of 188 |
 | Summary and notes instead of RAG on histories of 117,000 tokens | Without lookups 6 to 13 of 66. With lookups 45 for Qwen4 and 44 for Muse, against 48 and 54 with RAG, at three times the tokens. Qwen3.5 9B never looks things up |
+| Summaries of graph nodes, on long histories | Added to RAG: 45, 46 and 53 of 66, against 41, 48 and 54 with RAG alone. Instead of the messages: 28, 39 and 40. They took 2,640 model calls to write |
 | Letting the model search again after plain RAG, as in a ReAct loop | No clear gain. The models rarely asked, or asked without gaining |
 | Qwen4 at 8-bit instead of 4-bit | 228 against 223 of 322, and 51 against 48 of 66. Both can be chance |
 | Relations or an explanation of the graph, on top of weighted RAG | No clear gain on any model |
@@ -91,5 +95,5 @@ when it gets a conversation or document. Update them after each test.
 | Question | Test |
 |---|---|
 | Does a larger state page also hold up on histories of 117,000 tokens? | Not planned |
-| Do summaries of graph nodes help, rewritten only when a node gets a new fact? | Started |
+| Do node summaries help more when duplicate nodes are merged first? | Planned |
 | At what length should the tool switch from full text to RAG? | Not planned. Nothing between about 22,000 and 117,000 tokens has been tested |
